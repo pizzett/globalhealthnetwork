@@ -1,0 +1,149 @@
+// Plays an installed course offline in a web view (the "Adapt in a web view"
+// option from the PRD's Phase 0). The course is unmodified pptx2scorm output.
+import { useMemo, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { BRIDGE_SOURCE } from '../player/bridge.generated';
+import { courseDir, launchUri, loadRecord, saveRecord, type InstalledCourse } from '../courses/store';
+import { recordTiming, type Timing } from '../player/timings';
+
+type Props = { course: InstalledCourse; onClose: () => void };
+
+type BridgeMessage =
+  | { type: 'commit'; cmi: Record<string, string> }
+  | { type: 'initialize' | 'finish' }
+  | { type: 'firstScreen' | 'pageChange'; ms: number; location: string }
+  | { type: 'error'; message: string };
+
+export function PlayerScreen({ course, onClose }: Props) {
+  const openedAt = useRef(Date.now());
+  const [timings, setTimings] = useState<Timing[]>([]);
+  const [showTimings, setShowTimings] = useState(false);
+  const [crashed, setCrashed] = useState<string | null>(null);
+
+  // Built once per open: the learner's saved record is handed to the course
+  // before its scripts run, so it resumes where they left off.
+  const injected = useMemo(() => {
+    const seed = { courseId: course.id, cmi: loadRecord(course.id) };
+    return `window.__GHLN_SEED__ = ${JSON.stringify(seed)};\n${BRIDGE_SOURCE}\ntrue;`;
+  }, [course.id]);
+
+  const uri = launchUri(course);
+  const folder = courseDir(course.id).uri;
+
+  function onMessage(e: WebViewMessageEvent) {
+    let msg: BridgeMessage;
+    try {
+      msg = JSON.parse(e.nativeEvent.data);
+    } catch {
+      return;
+    }
+    if (msg.type === 'commit') {
+      saveRecord(course.id, msg.cmi);
+    } else if (msg.type === 'firstScreen' || msg.type === 'pageChange') {
+      const t: Timing = {
+        kind: msg.type,
+        // For the first screen, also time it from the tap that opened the
+        // course, which includes starting the web view itself.
+        ms: msg.type === 'firstScreen' ? Date.now() - openedAt.current : msg.ms,
+        inPageMs: msg.ms,
+        location: msg.location,
+        at: new Date().toISOString(),
+        courseId: course.id,
+        platform: Platform.OS,
+      };
+      recordTiming(t);
+      setTimings((prev) => [...prev, t]);
+    } else if (msg.type === 'error') {
+      console.warn('Course error:', msg.message);
+    }
+  }
+
+  const last = timings[timings.length - 1];
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.bar}>
+        <Pressable onPress={onClose} accessibilityRole="button" style={styles.barButton}>
+          <Text style={styles.barText}>‹ Library</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setShowTimings((s) => !s)}
+          accessibilityRole="button"
+          accessibilityLabel="Show timings"
+          style={styles.barButton}
+        >
+          <Text style={styles.barText}>{last ? `${last.ms} ms` : 'timing…'}</Text>
+        </Pressable>
+      </View>
+
+      {showTimings && (
+        <View style={styles.timings}>
+          {timings.length === 0 && <Text style={styles.timingRow}>Waiting for the first screen…</Text>}
+          {timings.map((t, i) => (
+            <Text key={i} style={styles.timingRow}>
+              {t.kind === 'firstScreen' ? 'First screen' : 'Page change'} · {t.location} · {t.ms} ms
+              {t.kind === 'firstScreen' ? ` (${t.inPageMs} ms inside the page)` : ''}
+            </Text>
+          ))}
+        </View>
+      )}
+
+      {crashed ? (
+        <View style={styles.crash}>
+          <Text style={styles.crashText}>The course stopped ({crashed}). Your progress up to now is saved.</Text>
+          <Pressable onPress={onClose} style={styles.crashButton}>
+            <Text style={styles.barText}>Back to library</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <WebView
+          source={{ uri }}
+          originWhitelist={['file://*']}
+          injectedJavaScriptBeforeContentLoaded={injected}
+          onMessage={onMessage}
+          // Local course files load other local files (Adapt reads its JSON
+          // with XHR), so file access is on, but only inside this course folder.
+          allowFileAccess
+          allowFileAccessFromFileURLs
+          allowUniversalAccessFromFileURLs={false}
+          allowingReadAccessToURL={folder}
+          javaScriptEnabled
+          domStorageEnabled
+          mediaPlaybackRequiresUserAction={false}
+          allowsInlineMediaPlayback
+          setSupportMultipleWindows={false}
+          webviewDebuggingEnabled={__DEV__}
+          // Web links in a course open in the phone's browser, never in the player.
+          onShouldStartLoadWithRequest={(req) => {
+            if (req.url.startsWith('file://')) return true;
+            if (/^(https?|mailto|tel):/.test(req.url)) Linking.openURL(req.url).catch(() => {});
+            return false;
+          }}
+          onRenderProcessGone={() => setCrashed('Android web view ran out of memory')}
+          onContentProcessDidTerminate={() => setCrashed('iOS web view stopped')}
+          style={styles.web}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#fff' },
+  bar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#0b4f6c',
+    paddingHorizontal: 8,
+  },
+  barButton: { padding: 12, minHeight: 44, justifyContent: 'center' },
+  barText: { color: '#fff', fontSize: 16 },
+  timings: { backgroundColor: '#f2f6f8', padding: 8, maxHeight: 180 },
+  timingRow: { fontSize: 13, color: '#123', paddingVertical: 2 },
+  web: { flex: 1 },
+  crash: { flex: 1, padding: 24, justifyContent: 'center' },
+  crashText: { fontSize: 16, color: '#123', marginBottom: 16 },
+  crashButton: { backgroundColor: '#0b4f6c', padding: 12, borderRadius: 6, alignSelf: 'flex-start' },
+});

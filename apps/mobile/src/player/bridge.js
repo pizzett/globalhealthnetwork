@@ -1,0 +1,160 @@
+// Runs inside the course web view before the course's own scripts.
+//
+// 1. Provides a SCORM 1.2 API (window.API) so an unmodified pptx2scorm / Adapt
+//    course finds an "LMS" without a network. The learner's record never leaves
+//    the phone: every change is posted to the app, which saves it to a file.
+// 2. Measures how long the course takes to show its first screen and each
+//    page change, and posts the timings to the app (Phase 0 performance check).
+//
+// Plain ES2017, no imports: it is injected as a string (see
+// scripts/gen-bridge.mjs) and also loaded directly by tools/player-check.
+// The app sets window.__GHLN_SEED__ = { courseId, cmi } before this runs.
+(function () {
+  'use strict';
+  var seed = window.__GHLN_SEED__ || {};
+  var data = Object.assign({}, seed.cmi || {});
+  var lastError = '0';
+  var initialized = false;
+  var finished = false;
+
+  function post(message) {
+    message.courseId = seed.courseId;
+    var text = JSON.stringify(message);
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(text);
+    else if (typeof window.__ghlnPost === 'function') window.__ghlnPost(text);
+  }
+
+  // Save soon after a change, so a killed app or flat battery loses at most
+  // the last half second, even if the course never calls LMSCommit.
+  var saveTimer = null;
+  function scheduleSave() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(function () {
+      saveTimer = null;
+      post({ type: 'commit', cmi: data });
+    }, 500);
+  }
+  function saveNow() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    post({ type: 'commit', cmi: data });
+  }
+
+  var CHILDREN = {
+    'cmi.core._children': 'student_id,student_name,lesson_location,credit,lesson_status,entry,score,total_time,lesson_mode,exit,session_time',
+    'cmi.core.score._children': 'raw,min,max',
+    'cmi.objectives._children': 'id,score,status',
+    'cmi.interactions._children': 'id,objectives,time,type,correct_responses,weighting,student_response,result,latency',
+    'cmi.student_data._children': 'mastery_score,max_time_allowed,time_limit_action',
+    'cmi.student_preference._children': 'audio,language,speed,text'
+  };
+
+  function count(prefix) {
+    // Highest index n seen in keys like "cmi.interactions.n.id", plus one.
+    var max = -1;
+    var re = new RegExp('^' + prefix.replace(/\./g, '\\.') + '\\.(\\d+)\\.');
+    Object.keys(data).forEach(function (k) {
+      var m = re.exec(k);
+      if (m) max = Math.max(max, Number(m[1]));
+    });
+    return String(max + 1);
+  }
+
+  function getValue(key) {
+    lastError = '0';
+    if (CHILDREN[key]) return CHILDREN[key];
+    if (key === 'cmi.interactions._count') return count('cmi.interactions');
+    if (key === 'cmi.objectives._count') return count('cmi.objectives');
+    if (key === 'cmi.core.entry') return data['cmi.suspend_data'] ? 'resume' : 'ab-initio';
+    if (key === 'cmi.core.credit') return 'credit';
+    if (key === 'cmi.core.lesson_mode') return 'normal';
+    if (key === 'cmi.core.lesson_status') return data[key] || 'not attempted';
+    // No learner accounts (PRD principle 3): name and id stay blank unless the
+    // learner types a name for a certificate, which a later build adds.
+    if (key === 'cmi.core.student_name' || key === 'cmi.core.student_id') return data[key] || '';
+    return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : '';
+  }
+
+  window.API = {
+    LMSInitialize: function () {
+      initialized = true; finished = false; lastError = '0';
+      post({ type: 'initialize' });
+      return 'true';
+    },
+    LMSFinish: function () {
+      if (!initialized) { lastError = '301'; return 'false'; }
+      finished = true; initialized = false; lastError = '0';
+      saveNow();
+      post({ type: 'finish' });
+      return 'true';
+    },
+    LMSGetValue: function (key) {
+      if (!initialized) { lastError = '301'; return ''; }
+      return getValue(String(key));
+    },
+    LMSSetValue: function (key, value) {
+      if (!initialized) { lastError = '301'; return 'false'; }
+      key = String(key);
+      if (/\._(children|count)$/.test(key)) { lastError = '402'; return 'false'; }
+      data[key] = String(value);
+      lastError = '0';
+      scheduleSave();
+      return 'true';
+    },
+    LMSCommit: function () {
+      if (!initialized) { lastError = '301'; return 'false'; }
+      lastError = '0';
+      saveNow();
+      return 'true';
+    },
+    LMSGetLastError: function () { return lastError; },
+    LMSGetErrorString: function (code) {
+      return ({ '0': 'No error', '301': 'Not initialized', '402': 'Invalid set value, element is a keyword' })[String(code)] || 'General error';
+    },
+    LMSGetDiagnostic: function (code) { return window.API.LMSGetErrorString(code); }
+  };
+
+  // ---- Timings -----------------------------------------------------------
+  // "Ready" means Adapt has rendered the location and hidden its loading
+  // screen, then the browser has painted twice (so the learner can see it).
+  function idFromHash() {
+    var m = /#\/id\/([^/?]+)/.exec(location.hash);
+    return m ? m[1] : null;
+  }
+  function isShowing(id) {
+    // This script runs before the page exists, so there may be no <html> yet.
+    var root = document.documentElement;
+    if (!root) return false;
+    var c = root.className || '';
+    if (c.indexOf('is-loading-hidden') === -1) return false;
+    if (id) return (' ' + c + ' ').indexOf(' location-id-' + id + ' ') !== -1;
+    return /\blocation-(menu|page)\b/.test(c);
+  }
+  function whenShowing(id, started, type) {
+    var limit = started + 60000;
+    (function check() {
+      if (isShowing(id)) {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            post({ type: type, ms: Math.round(performance.now() - started), location: id || 'start' });
+          });
+        });
+      } else if (performance.now() < limit) {
+        setTimeout(check, 16);
+      }
+    })();
+  }
+
+  // performance.now() counts from when this document started loading.
+  whenShowing(idFromHash(), 0, 'firstScreen');
+  window.addEventListener('hashchange', function () {
+    whenShowing(idFromHash(), performance.now(), 'pageChange');
+  });
+
+  window.addEventListener('pagehide', function () {
+    if (initialized && !finished) saveNow();
+  });
+
+  window.addEventListener('error', function (e) {
+    post({ type: 'error', message: String(e.message || e) });
+  });
+})();

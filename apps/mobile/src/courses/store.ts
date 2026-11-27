@@ -1,0 +1,137 @@
+// Where installed courses and the learner's records live on the phone.
+//
+//   <documents>/courses/<id>/...        the unpacked course
+//   <documents>/courses/index.json      what is installed
+//   <documents>/records/<id>.json       the learner's SCORM data for that course
+//
+// Records stay on the device (PRD principle 3). Nothing here talks to a server.
+import { Directory, File, Paths } from 'expo-file-system';
+import { unpackCourseZip } from './unpack';
+
+export type InstalledCourse = {
+  id: string;
+  title: string;
+  launch: string;
+  bytes: number;
+  installedAt: string;
+  /** Milliseconds to unpack and write the files (Phase 0 measurement). */
+  installMs: number;
+};
+
+export type CmiData = Record<string, string>;
+
+const coursesDir = () => new Directory(Paths.document, 'courses');
+const recordsDir = () => new Directory(Paths.document, 'records');
+const indexFile = () => new File(coursesDir(), 'index.json');
+
+function ensure(dir: Directory) {
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+}
+
+export function listInstalled(): InstalledCourse[] {
+  const f = indexFile();
+  if (!f.exists) return [];
+  try {
+    return JSON.parse(f.textSync()) as InstalledCourse[];
+  } catch {
+    return [];
+  }
+}
+
+function saveIndex(list: InstalledCourse[]) {
+  ensure(coursesDir());
+  indexFile().write(JSON.stringify(list, null, 1));
+}
+
+export function courseDir(id: string): Directory {
+  return new Directory(coursesDir(), id);
+}
+
+/** file:// URI of the course's launch page, for the web view. */
+export function launchUri(course: InstalledCourse): string {
+  return new File(courseDir(course.id), ...course.launch.split('/')).uri;
+}
+
+export async function installFromZip(id: string, zip: Uint8Array): Promise<InstalledCourse> {
+  const started = Date.now();
+  const unpacked = unpackCourseZip(zip);
+
+  // Unpack into a temporary folder, then swap it in, so a failed install
+  // never leaves half a course behind.
+  ensure(coursesDir());
+  const tmp = new Directory(coursesDir(), `${id}.installing`);
+  if (tmp.exists) tmp.delete();
+  tmp.create();
+  const made = new Set<string>();
+  for (const [rel, bytes] of unpacked.files) {
+    const parts = rel.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const sub = parts.slice(0, i).join('/');
+      if (!made.has(sub)) {
+        const d = new Directory(tmp, ...parts.slice(0, i));
+        if (!d.exists) d.create({ intermediates: true, idempotent: true });
+        made.add(sub);
+      }
+    }
+    new File(tmp, ...parts).write(bytes);
+  }
+  const dest = courseDir(id);
+  if (dest.exists) dest.delete();
+  tmp.rename(id);
+
+  const course: InstalledCourse = {
+    id,
+    title: unpacked.title,
+    launch: unpacked.launch,
+    bytes: unpacked.totalBytes,
+    installedAt: new Date().toISOString(),
+    installMs: Date.now() - started,
+  };
+  saveIndex([...listInstalled().filter((c) => c.id !== id), course]);
+  return course;
+}
+
+export function removeCourse(id: string) {
+  const d = courseDir(id);
+  if (d.exists) d.delete();
+  const r = recordFile(id);
+  if (r.exists) r.delete();
+  saveIndex(listInstalled().filter((c) => c.id !== id));
+}
+
+const recordFile = (id: string) => new File(recordsDir(), `${id}.json`);
+
+export function loadRecord(id: string): CmiData {
+  const f = recordFile(id);
+  if (!f.exists) return {};
+  try {
+    return JSON.parse(f.textSync()) as CmiData;
+  } catch {
+    return {};
+  }
+}
+
+export function saveRecord(id: string, cmi: CmiData) {
+  ensure(recordsDir());
+  recordFile(id).write(JSON.stringify(cmi));
+}
+
+export function clearRecord(id: string) {
+  const f = recordFile(id);
+  if (f.exists) f.delete();
+}
+
+/** A short status line for the library, from the SCORM data. */
+export function describeRecord(cmi: CmiData): string {
+  const status = cmi['cmi.core.lesson_status'] || 'not attempted';
+  const score = cmi['cmi.core.score.raw'];
+  const label: Record<string, string> = {
+    'not attempted': 'Not started',
+    incomplete: 'In progress',
+    completed: 'Completed',
+    passed: 'Passed',
+    failed: 'Not passed',
+    browsed: 'Viewed',
+  };
+  return (label[status] ?? status) + (score ? ` · score ${score}%` : '');
+}
