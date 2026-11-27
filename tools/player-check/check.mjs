@@ -152,7 +152,7 @@ rmSync(dir, { recursive: true, force: true });
 // ---- Report ---------------------------------------------------------------------
 const pick = (type) => timings.filter((t) => t.type === type).map((t) => t.ms).sort((a, b) => a - b);
 const stat = (xs) => xs.length
-  ? { n: xs.length, median: xs[Math.floor(xs.length / 2)], p90: xs[Math.min(xs.length - 1, Math.ceil(xs.length * 0.9) - 1)], max: xs[xs.length - 1] }
+  ? { n: xs.length, min: xs[0], median: xs.length % 2 ? xs[(xs.length - 1) / 2] : Math.round((xs[xs.length / 2 - 1] + xs[xs.length / 2]) / 2), p90: xs[Math.min(xs.length - 1, Math.ceil(xs.length * 0.9) - 1)], max: xs[xs.length - 1] }
   : null;
 const report = {
   course: course.title,
