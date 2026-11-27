@@ -31,7 +31,7 @@ sections show complete and the result is kept.
 | Measure | No throttle | CPU slowed 6x | PRD target |
 | --- | --- | --- | --- |
 | Install (unzip and write) | 52 ms | 55 ms | none set |
-| First screen | 426 ms | 2.7 s | under 5 s (cold start) |
+| First screen (slower of 2 opens) | 426 ms | 2.7 s | under 5 s (cold start) |
 | Page change, median | 90 ms | 404 ms | under 1 s |
 | Page change, 90th percentile | 199 ms | 980 ms | under 1 s |
 | Page change, slowest | 249 ms | 2.2 s | under 1 s |
