@@ -1,6 +1,6 @@
 # Phase 0 findings: course player
 
-Status: desk check only, 28 November 2026. No phone results yet.
+Status: desk check plus a first iPhone test in Expo Go, 28 November 2026. No reference Android phone results yet.
 
 ## Question
 
@@ -42,6 +42,22 @@ not a measurement of one. It doesn't model the phone's slower storage, its
 to the page-change target, with the slowest changes over it, so the reference
 phone result will decide it. The native spike hasn't been measured off a
 phone, because it only runs as a real app.
+
+## First phone test (Paul's iPhone, Expo Go, web view player)
+
+| Measure | Result | PRD target |
+| --- | --- | --- |
+| App start (JS only) | 83 ms | under 5 s |
+| Install Riverside (4.1 MB) | 290 ms | none set |
+| Open course to first screen | 359 ms | under 5 s |
+| Page change | 210 ms | under 1 s |
+
+One sample each, in Expo Go, which runs slower than a release build.
+
+The first test showed Adapt's "not connected to the Learning Management
+System" pop-up: Adapt checks its connection with `fetch()`, which phone web
+views refuse for local files. Fixed in the bridge (PR #1); Paul retested and it
+works.
 
 ## Not yet known
 
