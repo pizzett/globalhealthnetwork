@@ -113,6 +113,38 @@
     LMSGetDiagnostic: function (code) { return window.API.LMSGetErrorString(code); }
   };
 
+  // ---- fetch() for local files -------------------------------------------
+  // The course is opened from file://. iOS and Android web views refuse
+  // fetch() of file:// URLs, though XMLHttpRequest works. Adapt's connection
+  // check fetches connection.txt, so without this it decides the "LMS" is gone
+  // and shows "The course is not connected to the Learning Management System".
+  // Local requests go through XMLHttpRequest instead; anything else is
+  // passed to the real fetch.
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    var resolved;
+    try { resolved = new URL(url, location.href); } catch (e) { resolved = null; }
+    if (!resolved || resolved.protocol !== 'file:') {
+      return realFetch ? realFetch(input, init) : Promise.reject(new TypeError('fetch unavailable'));
+    }
+    // The app is the LMS, so it is always connected.
+    if (/\/connection\.txt$/.test(resolved.pathname)) {
+      return Promise.resolve(new Response('', { status: 200 }));
+    }
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open((init && init.method) || 'GET', resolved.href);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = function () {
+        // file:// requests report status 0 on success.
+        resolve(new Response(xhr.response, { status: xhr.status === 0 ? 200 : xhr.status }));
+      };
+      xhr.onerror = function () { reject(new TypeError('Failed to load ' + resolved.href)); };
+      xhr.send();
+    });
+  };
+
   // ---- Timings -----------------------------------------------------------
   // "Ready" means Adapt has rendered the location and hidden its loading
   // screen, then the browser has painted twice (so the learner can see it).
