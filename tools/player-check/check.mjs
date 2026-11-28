@@ -87,6 +87,27 @@ async function open(label) {
     if (m.type === 'firstScreen' || m.type === 'pageChange') timings.push({ run: label, ...m });
   });
   // The app's injectedJavaScriptBeforeContentLoaded, verbatim.
+  // Phone web views refuse fetch() of file:// URLs (XMLHttpRequest still
+  // works). Desktop Chromium allows it, so refuse it here as a phone would.
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      return url.protocol === 'file:' ? Promise.reject(new TypeError('file:// fetch is not allowed in a web view')) : real(input, init);
+    };
+  });
+  // Any Adapt pop-up message (such as "not connected to the LMS") is noted
+  // before the simulated learner closes it.
+  const popups = [];
+  await page.exposeFunction('__ghlnPopup', (text) => popups.push(text));
+  await page.addInitScript(() => {
+    const seen = new WeakSet();
+    new MutationObserver(() => {
+      for (const el of document.querySelectorAll('.notify__popup')) {
+        if (!seen.has(el)) { seen.add(el); window.__ghlnPopup(el.innerText.trim().slice(0, 200)); }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.addInitScript(
     `window.__GHLN_SEED__ = ${JSON.stringify({ courseId: 'check', cmi: record })};\n${bridge}`,
   );
@@ -94,7 +115,7 @@ async function open(label) {
   await page.goto(pathToFileURL(join(dir, course.launch)).href);
   for (let i = 0; i < 600 && !messages.some((m) => m.type === 'firstScreen'); i++) await sleep(50);
   const wallMs = Date.now() - started;
-  return { context, page, messages, external, errors, wallMs };
+  return { context, page, messages, external, errors, popups, wallMs };
 }
 
 async function work(page, answer) {
@@ -123,6 +144,8 @@ const status = record['cmi.core.lesson_status'];
 check(['passed', 'completed'].includes(status), `the record on the "phone" says ${status ?? 'nothing'} (want passed)`);
 check(!!record['cmi.suspend_data'], 'progress (suspend data) is saved');
 check(first.external.length === 0, `nothing is fetched from the internet (${first.external.length} requests)`);
+const lmsPopups = first.popups.filter((t) => /not connected|error has occurred/i.test(t));
+check(lmsPopups.length === 0, `no "not connected" or error pop-ups (${lmsPopups.length}${lmsPopups[0] ? ': ' + lmsPopups[0].replace(/\s+/g, ' ').slice(0, 80) : ''})`);
 check(first.errors.length === 0, `no script errors (${first.errors.slice(0, 3).join(' | ') || 'none'})`);
 await first.context.close();
 
