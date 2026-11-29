@@ -71,7 +71,7 @@ for (const name of readdirSync(inDir).filter((n) => n.endsWith('.zip')).sort()) 
     join(out, 'courses', id, 'index.html'),
     page(unpacked.title, `<h1>${esc(unpacked.title)}</h1>
 <p class="meta">By ${esc(listing.sponsor)} · version ${esc(listing.version)}${listing.minAge ? ` · ages ${listing.minAge}+` : ''}</p>
-<p>This free course opens in the Global Health Learning Network app, and works offline once downloaded.</p>`),
+<p>This free course opens in the EachOne app, and works offline once downloaded.</p>`),
   );
   console.log(`Listed ${id} ${listing.version} (${(bytes.length / 1048576).toFixed(1)} MB)`);
 }

@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Health Learning (prototype)",
-    "slug": "ghln-prototype",
+    "name": "EachOne",
+    "slug": "eachone",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "org.ghln.prototype"
+      "bundleIdentifier": "org.eachone.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "org.ghln.prototype"
+      "package": "org.eachone.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -6,7 +6,7 @@ import { PRIVACY_URL, SUPPORT_URL } from '../config';
 import { ui } from './ui';
 
 export function AboutScreen({ onClose }: { onClose: () => void }) {
-  const name = Constants.expoConfig?.name ?? 'Health Learning';
+  const name = Constants.expoConfig?.name ?? 'EachOne';
   const version = Constants.expoConfig?.version ?? '';
 
   return (
@@ -16,8 +16,8 @@ export function AboutScreen({ onClose }: { onClose: () => void }) {
       </Pressable>
       <Text style={ui.h1} accessibilityRole="header">About</Text>
       <Text style={ui.note}>
-        {name} gives health workers free short courses that work offline. Download a course once, then use it anywhere,
-        with or without a connection.
+        {name} gives anyone free short courses on health, safety and education. Learners never pay. Download a course
+        once, then use it anywhere, with or without a connection. Each one learns, each one teaches.
       </Text>
 
       <Text style={ui.h2} accessibilityRole="header">Your information</Text>

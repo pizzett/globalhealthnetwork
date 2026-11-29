@@ -64,8 +64,8 @@ For the native part of a cold start, which the app can't see itself, with the
 phone on USB:
 
 ```
-adb shell am force-stop org.ghln.prototype
-adb shell am start -W -n org.ghln.prototype/.MainActivity
+adb shell am force-stop org.eachone.app
+adb shell am start -W -n org.eachone.app/.MainActivity
 ```
 
 `TotalTime` is the cold start to first frame. Run it five times and keep the
