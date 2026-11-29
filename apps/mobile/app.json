@@ -8,7 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "org.eachone.app"
+      "bundleIdentifier": "org.eachonelearn.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "org.eachone.app"
+      "package": "org.eachonelearn.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"
