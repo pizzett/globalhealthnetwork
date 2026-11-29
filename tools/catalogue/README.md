@@ -6,8 +6,13 @@ Builds the static catalogue the app browses (APP-03) and downloads from
 
 ```
 node tools/catalogue/build.mjs <folder of signed packages> \
-     --key <public key hex> --key-id test-2026-11 --out site/
+     --key <public key hex> --key-id test-2026-11 --contact <email> --out site/
 ```
+
+The site also gets the app's privacy policy (`privacy/`) and help page
+(`support/`), built from `pages/*.html`. The `--contact` email is published on
+both pages. App Store Connect asks for both addresses, and the app's About
+screen links to them.
 
 Every package is checked against the key before it's listed. The app checks
 the download's SHA-256 against the catalogue, then the package signature

@@ -1,4 +1,4 @@
-// The learner's courses on this phone, plus Phase 0 test tools.
+// The learner's courses on this phone, plus Phase 0 test tools in test builds.
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -26,19 +26,21 @@ import { SAMPLES, readSampleZip } from '../courses/samples';
 import { ageCheck, ageFromBirthYear, provenanceLine } from '../courses/listing';
 import { loadProfile } from '../learner/profile';
 import { clearTimings, readTimings, recordTiming, summarise } from '../player/timings';
+import { TEST_TOOLS } from '../config';
 
 type Props = {
   onOpen: (course: InstalledCourse, player: 'webview' | 'native') => void;
   onProfile: () => void;
   onRecord: () => void;
   onCatalogue: () => void;
+  onAbout: () => void;
 };
 
 function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'course';
 }
 
-export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Props) {
+export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue, onAbout }: Props) {
   const [courses, setCourses] = useState<InstalledCourse[]>(() => listInstalled());
   const [busy, setBusy] = useState<string | null>(null);
   const [url, setUrl] = useState('');
@@ -103,6 +105,20 @@ export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Prop
     Alert.alert(`This course is for ages ${c.listing.minAge}+`, 'The sponsor has rated it for older learners.');
   }
 
+  function confirmReset(c: InstalledCourse) {
+    Alert.alert('Start this course again?', `Your progress in ${c.title} will be cleared. Your learning record keeps anything you have finished.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Start again', style: 'destructive', onPress: () => { clearRecord(c.id); refresh(); } },
+    ]);
+  }
+
+  function confirmRemove(c: InstalledCourse) {
+    Alert.alert('Remove this course?', `${c.title} and your progress in it will be removed from this phone. Your learning record keeps anything you have finished.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => { removeCourse(c.id); refresh(); } },
+    ]);
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.root}>
       <View style={styles.top}>
@@ -112,14 +128,19 @@ export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Prop
         <Pressable onPress={onProfile} accessibilityRole="button" style={styles.small}>
           <Text style={styles.smallText}>My details</Text>
         </Pressable>
+        <Pressable onPress={onAbout} accessibilityRole="button" style={styles.small}>
+          <Text style={styles.smallText}>About</Text>
+        </Pressable>
       </View>
-      <Text style={styles.h1}>My courses</Text>
+      <Text style={styles.h1} accessibilityRole="header">My courses</Text>
       <Text style={styles.note}>Everything here works offline. Your progress is kept only on this phone.</Text>
 
       <Pressable onPress={onCatalogue} accessibilityRole="button" style={styles.button}>
         <Text style={styles.buttonText}>Find courses</Text>
       </Pressable>
-      {courses.length === 0 && <Text style={styles.empty}>No courses yet. Find one, or add the sample below.</Text>}
+      {courses.length === 0 && (
+        <Text style={styles.empty}>No courses yet. Tap Find courses to download one.</Text>
+      )}
 
       {courses.map((c) => (
         <View key={c.id} style={styles.card}>
@@ -136,28 +157,18 @@ export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Prop
               <Pressable onPress={() => open(c, 'webview')} accessibilityRole="button" style={styles.open}>
                 <Text style={styles.buttonText}>Open</Text>
               </Pressable>
-              <Pressable onPress={() => open(c, 'native')} accessibilityRole="button" style={[styles.open, styles.openNative]}>
-                <Text style={styles.buttonText}>Native spike</Text>
-              </Pressable>
+              {TEST_TOOLS && (
+                <Pressable onPress={() => open(c, 'native')} accessibilityRole="button" style={[styles.open, styles.openNative]}>
+                  <Text style={styles.buttonText}>Native spike</Text>
+                </Pressable>
+              )}
             </View>
           </View>
           <View style={styles.cardActions}>
-            <Pressable
-              onPress={() => {
-                clearRecord(c.id);
-                refresh();
-              }}
-              style={styles.small}
-            >
-              <Text style={styles.smallText}>Reset progress</Text>
+            <Pressable onPress={() => confirmReset(c)} accessibilityRole="button" style={styles.small}>
+              <Text style={styles.smallText}>Start again</Text>
             </Pressable>
-            <Pressable
-              onPress={() => {
-                removeCourse(c.id);
-                refresh();
-              }}
-              style={styles.small}
-            >
+            <Pressable onPress={() => confirmRemove(c)} accessibilityRole="button" style={styles.small}>
               <Text style={styles.smallText}>Remove</Text>
             </Pressable>
           </View>
@@ -171,6 +182,8 @@ export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Prop
         </View>
       )}
 
+      {TEST_TOOLS && (
+        <>
       <Text style={styles.h2}>Add a course (prototype)</Text>
       {SAMPLES.map((s) => (
         <Pressable
@@ -219,13 +232,15 @@ export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Prop
           <Text style={styles.smallText}>Clear timings</Text>
         </Pressable>
       </View>
+        </>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { padding: 16, paddingTop: 56, paddingBottom: 48 },
-  top: { flexDirection: 'row', justifyContent: 'flex-end' },
+  top: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap' },
   h1: { fontSize: 26, fontWeight: '700', color: '#0b4f6c', marginBottom: 4 },
   h2: { fontSize: 18, fontWeight: '700', color: '#0b4f6c', marginTop: 28, marginBottom: 8 },
   note: { fontSize: 14, color: '#445', marginVertical: 6 },

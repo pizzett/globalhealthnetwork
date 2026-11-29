@@ -9,6 +9,7 @@ import { recordTiming, type Timing } from '../player/timings';
 import { provenanceLine } from '../courses/listing';
 import { noteIfFinished } from '../learner/history';
 import { ReportSheet } from './ReportSheet';
+import { TEST_TOOLS } from '../config';
 
 type Props = { course: InstalledCourse; onClose: () => void };
 
@@ -78,19 +79,21 @@ export function PlayerScreen({ course, onClose }: Props) {
     <View style={styles.root}>
       <View style={styles.bar}>
         <Pressable onPress={onClose} accessibilityRole="button" style={styles.barButton}>
-          <Text style={styles.barText}>‹ Library</Text>
+          <Text style={styles.barText}>‹ My courses</Text>
         </Pressable>
         <Pressable onPress={() => setReporting(true)} accessibilityRole="button" style={styles.barButton}>
           <Text style={styles.barText}>Report</Text>
         </Pressable>
-        <Pressable
-          onPress={() => setShowTimings((s) => !s)}
-          accessibilityRole="button"
-          accessibilityLabel="Show timings"
-          style={styles.barButton}
-        >
-          <Text style={styles.barText}>{last ? `${last.ms} ms` : 'timing…'}</Text>
-        </Pressable>
+        {TEST_TOOLS && (
+          <Pressable
+            onPress={() => setShowTimings((s) => !s)}
+            accessibilityRole="button"
+            accessibilityLabel="Show timings"
+            style={styles.barButton}
+          >
+            <Text style={styles.barText}>{last ? `${last.ms} ms` : 'timing…'}</Text>
+          </Pressable>
+        )}
       </View>
 
       <View style={[styles.provenance, !course.listing.verified && styles.unverified]} accessible>
@@ -125,7 +128,7 @@ export function PlayerScreen({ course, onClose }: Props) {
         <View style={styles.crash}>
           <Text style={styles.crashText}>The course stopped ({crashed}). Your progress up to now is saved.</Text>
           <Pressable onPress={onClose} style={styles.crashButton}>
-            <Text style={styles.barText}>Back to library</Text>
+            <Text style={styles.barText}>Back to My courses</Text>
           </Pressable>
         </View>
       ) : (

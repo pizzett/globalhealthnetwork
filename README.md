@@ -1,4 +1,4 @@
-# Global Health Learning Network
+# EachOne (Global Health Learning Network)
 
 A free, offline-first learning app for health workers and the public, funded by
 sponsors who author courses in PowerPoint. The product requirements are in the
