@@ -31,13 +31,14 @@ type Props = {
   onOpen: (course: InstalledCourse, player: 'webview' | 'native') => void;
   onProfile: () => void;
   onRecord: () => void;
+  onCatalogue: () => void;
 };
 
 function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'course';
 }
 
-export function LibraryScreen({ onOpen, onProfile, onRecord }: Props) {
+export function LibraryScreen({ onOpen, onProfile, onRecord, onCatalogue }: Props) {
   const [courses, setCourses] = useState<InstalledCourse[]>(() => listInstalled());
   const [busy, setBusy] = useState<string | null>(null);
   const [url, setUrl] = useState('');
@@ -115,7 +116,10 @@ export function LibraryScreen({ onOpen, onProfile, onRecord }: Props) {
       <Text style={styles.h1}>My courses</Text>
       <Text style={styles.note}>Everything here works offline. Your progress is kept only on this phone.</Text>
 
-      {courses.length === 0 && <Text style={styles.empty}>No courses yet. Add the sample below.</Text>}
+      <Pressable onPress={onCatalogue} accessibilityRole="button" style={styles.button}>
+        <Text style={styles.buttonText}>Find courses</Text>
+      </Pressable>
+      {courses.length === 0 && <Text style={styles.empty}>No courses yet. Find one, or add the sample below.</Text>}
 
       {courses.map((c) => (
         <View key={c.id} style={styles.card}>
