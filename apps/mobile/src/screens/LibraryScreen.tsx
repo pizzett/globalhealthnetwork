@@ -23,25 +23,31 @@ import {
   type InstalledCourse,
 } from '../courses/store';
 import { SAMPLES, readSampleZip } from '../courses/samples';
+import { ageCheck, ageFromBirthYear, provenanceLine, type CourseListing } from '../courses/listing';
+import { loadProfile } from '../learner/profile';
 import { clearTimings, readTimings, recordTiming, summarise } from '../player/timings';
 
-type Props = { onOpen: (course: InstalledCourse, player: 'webview' | 'native') => void };
+type Props = {
+  onOpen: (course: InstalledCourse, player: 'webview' | 'native') => void;
+  onProfile: () => void;
+  onRecord: () => void;
+};
 
 function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'course';
 }
 
-export function LibraryScreen({ onOpen }: Props) {
+export function LibraryScreen({ onOpen, onProfile, onRecord }: Props) {
   const [courses, setCourses] = useState<InstalledCourse[]>(() => listInstalled());
   const [busy, setBusy] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const refresh = useCallback(() => setCourses(listInstalled()), []);
 
-  async function install(id: string, getZip: () => Promise<Uint8Array>) {
+  async function install(id: string, getZip: () => Promise<Uint8Array>, listing?: CourseListing) {
     try {
       setBusy('Installing…');
       const zip = await getZip();
-      const course = await installFromZip(id, zip);
+      const course = await installFromZip(id, zip, listing);
       recordTiming({
         kind: 'install',
         ms: course.installMs,
@@ -80,9 +86,32 @@ export function LibraryScreen({ onOpen }: Props) {
   }
 
   const installedIds = new Set(courses.map((c) => c.id));
+  const age = ageFromBirthYear(loadProfile().birthYear);
+
+  // APP-23: courses rated for adults ask for a declared age first.
+  function open(c: InstalledCourse, player: 'webview' | 'native') {
+    const check = ageCheck(c.listing.minAge, age);
+    if (check === 'ok') return onOpen(c, player);
+    if (check === 'ask') {
+      return Alert.alert(
+        `This course is for ages ${c.listing.minAge}+`,
+        'Add the year you were born in My details to open it. It stays on this phone.',
+        [{ text: 'Not now', style: 'cancel' }, { text: 'My details', onPress: onProfile }],
+      );
+    }
+    Alert.alert(`This course is for ages ${c.listing.minAge}+`, 'The sponsor has rated it for older learners.');
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.root}>
+      <View style={styles.top}>
+        <Pressable onPress={onRecord} accessibilityRole="button" style={styles.small}>
+          <Text style={styles.smallText}>My record</Text>
+        </Pressable>
+        <Pressable onPress={onProfile} accessibilityRole="button" style={styles.small}>
+          <Text style={styles.smallText}>My details</Text>
+        </Pressable>
+      </View>
       <Text style={styles.h1}>My courses</Text>
       <Text style={styles.note}>Everything here works offline. Your progress is kept only on this phone.</Text>
 
@@ -93,13 +122,17 @@ export function LibraryScreen({ onOpen }: Props) {
           <View style={styles.cardMain}>
             <Text style={styles.cardTitle}>{c.title}</Text>
             <Text style={styles.cardMeta}>
+              {provenanceLine(c.listing)}
+              {c.listing.minAge > 0 ? ` · ages ${c.listing.minAge}+` : ''}
+            </Text>
+            <Text style={styles.cardMeta}>
               {describeRecord(loadRecord(c.id))} · {(c.bytes / 1024 / 1024).toFixed(1)} MB
             </Text>
             <View style={styles.row}>
-              <Pressable onPress={() => onOpen(c, 'webview')} accessibilityRole="button" style={styles.open}>
+              <Pressable onPress={() => open(c, 'webview')} accessibilityRole="button" style={styles.open}>
                 <Text style={styles.buttonText}>Open</Text>
               </Pressable>
-              <Pressable onPress={() => onOpen(c, 'native')} accessibilityRole="button" style={[styles.open, styles.openNative]}>
+              <Pressable onPress={() => open(c, 'native')} accessibilityRole="button" style={[styles.open, styles.openNative]}>
                 <Text style={styles.buttonText}>Native spike</Text>
               </Pressable>
             </View>
@@ -139,7 +172,7 @@ export function LibraryScreen({ onOpen }: Props) {
         <Pressable
           key={s.id}
           disabled={!!busy}
-          onPress={() => install(s.id, () => readSampleZip(s))}
+          onPress={() => install(s.id, () => readSampleZip(s), s.listing)}
           style={styles.button}
         >
           <Text style={styles.buttonText}>
@@ -188,6 +221,7 @@ export function LibraryScreen({ onOpen }: Props) {
 
 const styles = StyleSheet.create({
   root: { padding: 16, paddingTop: 56, paddingBottom: 48 },
+  top: { flexDirection: 'row', justifyContent: 'flex-end' },
   h1: { fontSize: 26, fontWeight: '700', color: '#0b4f6c', marginBottom: 4 },
   h2: { fontSize: 18, fontWeight: '700', color: '#0b4f6c', marginTop: 28, marginBottom: 8 },
   note: { fontSize: 14, color: '#445', marginVertical: 6 },

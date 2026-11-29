@@ -7,6 +7,7 @@
 // Records stay on the device (PRD principle 3). Nothing here talks to a server.
 import { Directory, File, Paths } from 'expo-file-system';
 import { unpackCourseZip } from './unpack';
+import { unverifiedListing, type CourseListing } from './listing';
 
 export type InstalledCourse = {
   id: string;
@@ -16,6 +17,8 @@ export type InstalledCourse = {
   installedAt: string;
   /** Milliseconds to unpack and write the files (Phase 0 measurement). */
   installMs: number;
+  /** What the catalogue says about it: sponsor, provenance, age rating, CPD hours. */
+  listing: CourseListing;
 };
 
 export type CmiData = Record<string, string>;
@@ -32,7 +35,8 @@ export function listInstalled(): InstalledCourse[] {
   const f = indexFile();
   if (!f.exists) return [];
   try {
-    return JSON.parse(f.textSync()) as InstalledCourse[];
+    // Courses installed before listings existed get the unverified one.
+    return (JSON.parse(f.textSync()) as InstalledCourse[]).map((c) => ({ ...c, listing: c.listing ?? unverifiedListing() }));
   } catch {
     return [];
   }
@@ -52,7 +56,11 @@ export function launchUri(course: InstalledCourse): string {
   return new File(courseDir(course.id), ...course.launch.split('/')).uri;
 }
 
-export async function installFromZip(id: string, zip: Uint8Array): Promise<InstalledCourse> {
+export async function installFromZip(
+  id: string,
+  zip: Uint8Array,
+  listing: CourseListing = unverifiedListing(),
+): Promise<InstalledCourse> {
   const started = Date.now();
   const unpacked = unpackCourseZip(zip);
 
@@ -86,6 +94,7 @@ export async function installFromZip(id: string, zip: Uint8Array): Promise<Insta
     bytes: unpacked.totalBytes,
     installedAt: new Date().toISOString(),
     installMs: Date.now() - started,
+    listing,
   };
   saveIndex([...listInstalled().filter((c) => c.id !== id), course]);
   return course;

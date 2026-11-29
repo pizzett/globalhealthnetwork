@@ -23,7 +23,8 @@
     "web": "expo start --web",
     "gen:bridge": "node scripts/gen-bridge.mjs",
     "check:bridge": "node scripts/gen-bridge.mjs --check",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/**/*.test.ts\""
   },
   "private": true
 }

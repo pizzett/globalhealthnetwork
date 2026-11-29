@@ -6,6 +6,9 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BRIDGE_SOURCE } from '../player/bridge.generated';
 import { courseDir, launchUri, loadRecord, saveRecord, type InstalledCourse } from '../courses/store';
 import { recordTiming, type Timing } from '../player/timings';
+import { provenanceLine } from '../courses/listing';
+import { noteIfFinished } from '../learner/history';
+import { ReportSheet } from './ReportSheet';
 
 type Props = { course: InstalledCourse; onClose: () => void };
 
@@ -20,6 +23,12 @@ export function PlayerScreen({ course, onClose }: Props) {
   const [timings, setTimings] = useState<Timing[]>([]);
   const [showTimings, setShowTimings] = useState(false);
   const [crashed, setCrashed] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [finished, setFinished] = useState<string | null>(null);
+  // The screen the learner is on, for safety reports (APP-22).
+  const screen = useRef('start');
+  // The last saved record, to spot the moment the course is finished (APP-07).
+  const lastCmi = useRef<Record<string, string>>(loadRecord(course.id));
 
   // Built once per open: the learner's saved record is handed to the course
   // before its scripts run, so it resumes where they left off.
@@ -40,7 +49,11 @@ export function PlayerScreen({ course, onClose }: Props) {
     }
     if (msg.type === 'commit') {
       saveRecord(course.id, msg.cmi);
+      const added = noteIfFinished(course, lastCmi.current, msg.cmi);
+      lastCmi.current = msg.cmi;
+      if (added) setFinished(added.result === 'passed' ? 'Passed. Added to your learning record.' : 'Completed. Added to your learning record.');
     } else if (msg.type === 'firstScreen' || msg.type === 'pageChange') {
+      screen.current = msg.location;
       const t: Timing = {
         kind: msg.type,
         // For the first screen, also time it from the tap that opened the
@@ -67,6 +80,9 @@ export function PlayerScreen({ course, onClose }: Props) {
         <Pressable onPress={onClose} accessibilityRole="button" style={styles.barButton}>
           <Text style={styles.barText}>‹ Library</Text>
         </Pressable>
+        <Pressable onPress={() => setReporting(true)} accessibilityRole="button" style={styles.barButton}>
+          <Text style={styles.barText}>Report</Text>
+        </Pressable>
         <Pressable
           onPress={() => setShowTimings((s) => !s)}
           accessibilityRole="button"
@@ -76,6 +92,22 @@ export function PlayerScreen({ course, onClose }: Props) {
           <Text style={styles.barText}>{last ? `${last.ms} ms` : 'timing…'}</Text>
         </Pressable>
       </View>
+
+      <View style={[styles.provenance, !course.listing.verified && styles.unverified]} accessible>
+        <Text style={styles.provenanceText}>{provenanceLine(course.listing)}</Text>
+      </View>
+      {finished && (
+        <Pressable onPress={() => setFinished(null)} style={styles.finished} accessibilityLiveRegion="polite">
+          <Text style={styles.finishedText}>{finished}</Text>
+        </Pressable>
+      )}
+      <ReportSheet
+        visible={reporting}
+        courseId={course.id}
+        version={course.listing.version}
+        screen={screen.current}
+        onClose={() => setReporting(false)}
+      />
 
       {showTimings && (
         <View style={styles.timings}>
@@ -140,6 +172,11 @@ const styles = StyleSheet.create({
   },
   barButton: { padding: 12, minHeight: 44, justifyContent: 'center' },
   barText: { color: '#fff', fontSize: 16 },
+  provenance: { backgroundColor: '#e8f1f5', paddingHorizontal: 12, paddingVertical: 6 },
+  unverified: { backgroundColor: '#fdf3e1' },
+  provenanceText: { fontSize: 13, color: '#123' },
+  finished: { backgroundColor: '#e3f4e8', padding: 10 },
+  finishedText: { fontSize: 14, color: '#123', fontWeight: '600' },
   timings: { backgroundColor: '#f2f6f8', padding: 8, maxHeight: 180 },
   timingRow: { fontSize: 13, color: '#123', paddingVertical: 2 },
   web: { flex: 1 },
