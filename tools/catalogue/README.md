@@ -13,10 +13,12 @@ Every package is checked against the key before it's listed. The app checks
 the download's SHA-256 against the catalogue, then the package signature
 against its own trusted keys.
 
-**Hosting.** Not set up yet (the PRD leaves the cloud provider open). For the
-pilot, Cloudflare Pages is the simplest fit, since pptx2scorm's page already
-uses it: `npx wrangler pages deploy site --project-name <name>`. The `_headers`
-file sets caching and lets the app fetch `catalogue.json`.
+**Hosting.** The test catalogue is on Cloudflare Pages, project
+`ghln-catalogue`, at https://ghln-catalogue.pages.dev (classic Pages, which
+honours `_headers`). To publish a new build of the site:
+`npx wrangler pages deploy site --project-name ghln-catalogue --branch main`.
+The `_headers` file sets caching and lets the app fetch `catalogue.json`.
 
-**In the app.** Set `EXPO_PUBLIC_CATALOGUE_URL` when building, or type the
-address on the Find courses screen in a test build.
+**In the app.** Find courses uses https://ghln-catalogue.pages.dev unless a
+build sets `EXPO_PUBLIC_CATALOGUE_URL`. Development builds also show an
+address box so you can try another catalogue.
