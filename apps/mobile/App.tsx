@@ -4,14 +4,18 @@ import { StatusBar } from 'expo-status-bar';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { PlayerScreen } from './src/screens/PlayerScreen';
 import { NativePlayerScreen } from './src/screens/NativePlayerScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
+import { RecordScreen } from './src/screens/RecordScreen';
+import { CatalogueScreen } from './src/screens/CatalogueScreen';
 import { recordTiming } from './src/player/timings';
 import type { InstalledCourse } from './src/courses/store';
 
 export type PlayerKind = 'webview' | 'native';
 
-// Three screens only, so plain state rather than a router for the prototype.
+// A handful of screens, so plain state rather than a router for now.
 export default function App() {
   const [open, setOpen] = useState<{ course: InstalledCourse; player: PlayerKind } | null>(null);
+  const [page, setPage] = useState<'library' | 'profile' | 'record' | 'catalogue'>('library');
   const timedStart = useRef(false);
 
   useEffect(() => {
@@ -32,8 +36,19 @@ export default function App() {
         <PlayerScreen course={open.course} onClose={() => setOpen(null)} />
       ) : open?.player === 'native' ? (
         <NativePlayerScreen course={open.course} onClose={() => setOpen(null)} />
+      ) : page === 'profile' ? (
+        <ProfileScreen onClose={() => setPage('library')} />
+      ) : page === 'catalogue' ? (
+        <CatalogueScreen onClose={() => setPage('library')} />
+      ) : page === 'record' ? (
+        <RecordScreen onClose={() => setPage('library')} />
       ) : (
-        <LibraryScreen onOpen={(course, player) => setOpen({ course, player })} />
+        <LibraryScreen
+          onOpen={(course, player) => setOpen({ course, player })}
+          onProfile={() => setPage('profile')}
+          onRecord={() => setPage('record')}
+          onCatalogue={() => setPage('catalogue')}
+        />
       )}
     </SafeAreaView>
   );

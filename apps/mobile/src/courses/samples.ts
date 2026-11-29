@@ -3,6 +3,7 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 
+// The sample is a signed package (test key); its listing is in its manifest.
 export type SampleCourse = { id: string; label: string; module: number };
 
 export const SAMPLES: SampleCourse[] = [
