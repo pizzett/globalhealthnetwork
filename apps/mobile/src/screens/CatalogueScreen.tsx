@@ -10,13 +10,14 @@ import { hashHex } from '../courses/signing';
 import { provenanceLine } from '../courses/listing';
 import { recordTiming } from '../player/timings';
 import { colours, ui } from './ui';
+import { SITE_URL } from '../config';
 
-// The test catalogue on Cloudflare Pages (tools/catalogue). A build can point
-// elsewhere with EXPO_PUBLIC_CATALOGUE_URL.
-const DEFAULT_URL = process.env.EXPO_PUBLIC_CATALOGUE_URL || 'https://ghln-catalogue.pages.dev';
+const DEFAULT_URL = SITE_URL;
 const urlFile = () => new File(Paths.document, 'catalogue-url.txt');
 
+// Only development builds can change the address, so only they remember one.
 function savedUrl(): string {
+  if (!__DEV__) return DEFAULT_URL;
   try {
     const f = urlFile();
     return f.exists ? f.textSync().trim() : DEFAULT_URL;

@@ -45,8 +45,11 @@ eas build -p android --profile preview
 
 It gives a link to an APK. Open it on the phone to install.
 
+The preview profile turns on the test tools (timings, Native spike, install
+from a link), which release builds otherwise hide.
+
 **Option B, local build.** Needs Android Studio and USB debugging on.
-`npx expo run:android --variant release`
+`EXPO_PUBLIC_TEST_TOOLS=1 EXPO_PUBLIC_TRUST_TEST_KEY=1 npx expo run:android --variant release`
 
 **Then, on the phone:**
 
@@ -93,3 +96,19 @@ numbers show whether something is badly wrong. They are not phone numbers.
 - On Android, `injectedJavaScriptBeforeContentLoaded` needs a recent Android
   System WebView. If the course says it can't find the LMS, update "Android
   System WebView" from Google Play and try again, and note it as a finding.
+
+## TestFlight (iPhone)
+
+Needs the Apple Developer account. The `testflight` build profile makes a
+store build without the test tools, which trusts the test signing key so the
+sample catalogue still installs.
+
+```
+cd apps/mobile
+eas build -p ios --profile testflight
+eas submit -p ios --profile testflight --latest
+```
+
+The first build asks you to sign in to Apple and lets EAS create the
+certificates. App Store Connect then needs the privacy policy and support
+addresses: https://ghln-catalogue.pages.dev/privacy/ and /support/.

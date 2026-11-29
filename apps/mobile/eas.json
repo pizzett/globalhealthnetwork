@@ -1,11 +1,39 @@
 {
-  "cli": { "appVersionSource": "local" },
+  "cli": {
+    "appVersionSource": "remote"
+  },
   "build": {
-    "development": { "developmentClient": false, "distribution": "internal" },
+    "development": {
+      "developmentClient": false,
+      "distribution": "internal"
+    },
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_TRUST_TEST_KEY": "1",
+        "EXPO_PUBLIC_TEST_TOOLS": "1"
+      }
     },
-    "production": {}
+    "production": {
+      "autoIncrement": true
+    },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_TRUST_TEST_KEY": "1"
+      },
+      "ios": {
+        "resourceClass": "default"
+      }
+    }
+  },
+  "submit": {
+    "testflight": {
+      "ios": {}
+    }
   }
 }
