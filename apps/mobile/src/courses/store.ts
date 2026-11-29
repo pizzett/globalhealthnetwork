@@ -8,6 +8,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { unpackCourseZip } from './unpack';
 import { unverifiedListing, type CourseListing } from './listing';
+import { PackageError, verifyPackage } from './signing';
+import { ALLOW_UNSIGNED, TRUSTED_KEYS } from './trustedKeys';
 
 export type InstalledCourse = {
   id: string;
@@ -56,13 +58,25 @@ export function launchUri(course: InstalledCourse): string {
   return new File(courseDir(course.id), ...course.launch.split('/')).uri;
 }
 
-export async function installFromZip(
-  id: string,
-  zip: Uint8Array,
-  listing: CourseListing = unverifiedListing(),
-): Promise<InstalledCourse> {
+/**
+ * Installs a course. A signed package (see signing.ts) is checked against the
+ * app's trusted keys and its listing comes from the signed manifest. An
+ * unsigned SCORM zip is installed only in test builds, marked unverified.
+ */
+export async function installFromZip(id: string, zip: Uint8Array): Promise<InstalledCourse> {
   const started = Date.now();
   const unpacked = unpackCourseZip(zip);
+  const manifest = verifyPackage(unpacked.files, TRUSTED_KEYS);
+  let listing: CourseListing;
+  if (manifest) {
+    id = manifest.courseId;
+    listing = { ...manifest.listing, verified: true };
+  } else if (ALLOW_UNSIGNED) {
+    listing = unverifiedListing();
+  } else {
+    throw new PackageError('This course has not been signed by the platform, so it cannot be installed.');
+  }
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw new PackageError(`Invalid course id: ${id}`);
 
   // Unpack into a temporary folder, then swap it in, so a failed install
   // never leaves half a course behind.

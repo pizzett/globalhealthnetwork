@@ -23,7 +23,7 @@ import {
   type InstalledCourse,
 } from '../courses/store';
 import { SAMPLES, readSampleZip } from '../courses/samples';
-import { ageCheck, ageFromBirthYear, provenanceLine, type CourseListing } from '../courses/listing';
+import { ageCheck, ageFromBirthYear, provenanceLine } from '../courses/listing';
 import { loadProfile } from '../learner/profile';
 import { clearTimings, readTimings, recordTiming, summarise } from '../player/timings';
 
@@ -43,11 +43,11 @@ export function LibraryScreen({ onOpen, onProfile, onRecord }: Props) {
   const [url, setUrl] = useState('');
   const refresh = useCallback(() => setCourses(listInstalled()), []);
 
-  async function install(id: string, getZip: () => Promise<Uint8Array>, listing?: CourseListing) {
+  async function install(id: string, getZip: () => Promise<Uint8Array>) {
     try {
       setBusy('Installing…');
       const zip = await getZip();
-      const course = await installFromZip(id, zip, listing);
+      const course = await installFromZip(id, zip);
       recordTiming({
         kind: 'install',
         ms: course.installMs,
@@ -172,7 +172,7 @@ export function LibraryScreen({ onOpen, onProfile, onRecord }: Props) {
         <Pressable
           key={s.id}
           disabled={!!busy}
-          onPress={() => install(s.id, () => readSampleZip(s), s.listing)}
+          onPress={() => install(s.id, () => readSampleZip(s))}
           style={styles.button}
         >
           <Text style={styles.buttonText}>
