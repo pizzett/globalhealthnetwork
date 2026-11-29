@@ -11,7 +11,9 @@ import { provenanceLine } from '../courses/listing';
 import { recordTiming } from '../player/timings';
 import { colours, ui } from './ui';
 
-const DEFAULT_URL = process.env.EXPO_PUBLIC_CATALOGUE_URL ?? '';
+// The test catalogue on Cloudflare Pages (tools/catalogue). A build can point
+// elsewhere with EXPO_PUBLIC_CATALOGUE_URL.
+const DEFAULT_URL = process.env.EXPO_PUBLIC_CATALOGUE_URL || 'https://ghln-catalogue.pages.dev';
 const urlFile = () => new File(Paths.document, 'catalogue-url.txt');
 
 function savedUrl(): string {
@@ -101,7 +103,7 @@ export function CatalogueScreen({ onClose }: { onClose: () => void }) {
       </Pressable>
       <Text style={ui.h1} accessibilityRole="header">Find courses</Text>
 
-      {!DEFAULT_URL && (
+      {__DEV__ && (
         <View style={styles.urlRow}>
           <Text style={ui.label}>Catalogue address (test builds)</Text>
           <TextInput
