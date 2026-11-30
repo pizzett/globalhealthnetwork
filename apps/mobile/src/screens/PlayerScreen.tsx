@@ -1,6 +1,6 @@
 // Plays an installed course offline in a web view (the "Adapt in a web view"
 // option from the PRD's Phase 0). The course is unmodified pptx2scorm output.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BRIDGE_SOURCE } from '../player/bridge.generated';
@@ -26,6 +26,22 @@ export function PlayerScreen({ course, onClose }: Props) {
   const [crashed, setCrashed] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const [finished, setFinished] = useState<string | null>(null);
+  // If the course doesn't reach its first screen, say so and show why,
+  // rather than leaving a blank page.
+  const started = useRef(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [stuck, setStuck] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const note = (p: string) => setProblems((prev) => [...prev, p].slice(-6));
+
+  useEffect(() => {
+    started.current = false;
+    setStuck(false);
+    const t = setTimeout(() => {
+      if (!started.current) setStuck(true);
+    }, 15000);
+    return () => clearTimeout(t);
+  }, [attempt]);
   // The screen the learner is on, for safety reports (APP-22).
   const screen = useRef('start');
   // The last saved record, to spot the moment the course is finished (APP-07).
@@ -47,6 +63,10 @@ export function PlayerScreen({ course, onClose }: Props) {
       msg = JSON.parse(e.nativeEvent.data);
     } catch {
       return;
+    }
+    if (msg.type !== 'error') {
+      started.current = true;
+      setStuck(false);
     }
     if (msg.type === 'commit') {
       saveRecord(course.id, msg.cmi);
@@ -70,6 +90,7 @@ export function PlayerScreen({ course, onClose }: Props) {
       setTimings((prev) => [...prev, t]);
     } else if (msg.type === 'error') {
       console.warn('Course error:', msg.message);
+      note(`Course script: ${msg.message}`);
     }
   }
 
@@ -112,6 +133,34 @@ export function PlayerScreen({ course, onClose }: Props) {
         onClose={() => setReporting(false)}
       />
 
+      {stuck && (
+        <View style={styles.stuck} accessibilityLiveRegion="polite">
+          <Text style={styles.stuckTitle}>The course hasn't started.</Text>
+          {problems.length === 0 ? (
+            <Text style={styles.stuckText}>No error was reported. It may still be loading.</Text>
+          ) : (
+            problems.map((p, i) => (
+              <Text key={i} style={styles.stuckText} selectable>
+                {p}
+              </Text>
+            ))
+          )}
+          <Text style={styles.stuckText} selectable>
+            {uri}
+          </Text>
+          <Pressable
+            onPress={() => {
+              setProblems([]);
+              setAttempt((a) => a + 1);
+            }}
+            accessibilityRole="button"
+            style={styles.crashButton}
+          >
+            <Text style={styles.barText}>Try again</Text>
+          </Pressable>
+        </View>
+      )}
+
       {showTimings && (
         <View style={styles.timings}>
           {timings.length === 0 && <Text style={styles.timingRow}>Waiting for the first screen…</Text>}
@@ -133,7 +182,12 @@ export function PlayerScreen({ course, onClose }: Props) {
         </View>
       ) : (
         <WebView
+          key={attempt}
           source={{ uri }}
+          onLoadStart={() => note('Loading started')}
+          onLoadEnd={() => note('Page loaded')}
+          onError={(e) => note(`Couldn't open the page: ${e.nativeEvent.description} (${e.nativeEvent.code})`)}
+          onHttpError={(e) => note(`Page error ${e.nativeEvent.statusCode}: ${e.nativeEvent.url}`)}
           originWhitelist={['file://*']}
           injectedJavaScriptBeforeContentLoaded={injected}
           onMessage={onMessage}
@@ -183,6 +237,9 @@ const styles = StyleSheet.create({
   timings: { backgroundColor: '#f2f6f8', padding: 8, maxHeight: 180 },
   timingRow: { fontSize: 13, color: '#123', paddingVertical: 2 },
   web: { flex: 1 },
+  stuck: { backgroundColor: '#fdf3e1', padding: 12, gap: 6 },
+  stuckTitle: { fontSize: 16, fontWeight: '700', color: '#123' },
+  stuckText: { fontSize: 13, color: '#123' },
   crash: { flex: 1, padding: 24, justifyContent: 'center' },
   crashText: { fontSize: 16, color: '#123', marginBottom: 16 },
   crashButton: { backgroundColor: '#0b4f6c', padding: 12, borderRadius: 6, alignSelf: 'flex-start' },
