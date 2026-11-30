@@ -36,6 +36,12 @@
           "backgroundColor": "#ffffff"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7bf57113-e7c0-4077-9f31-af2396e7f652"
+      }
+    },
+    "owner": "mcpuppow"
   }
 }
