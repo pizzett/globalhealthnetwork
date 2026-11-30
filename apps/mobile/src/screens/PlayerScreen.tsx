@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { Paths } from 'expo-file-system';
 import { BRIDGE_SOURCE } from '../player/bridge.generated';
 import { courseDir, launchUri, loadRecord, saveRecord, type InstalledCourse } from '../courses/store';
 import { recordTiming, type Timing } from '../player/timings';
@@ -55,7 +56,9 @@ export function PlayerScreen({ course, onClose }: Props) {
   }, [course.id]);
 
   const uri = launchUri(course);
-  const folder = courseDir(course.id).uri;
+  // Try again widens file access to the app's documents folder, in case the
+  // course folder alone isn't enough on this phone (TestFlight diagnosis).
+  const folder = attempt % 2 === 0 ? courseDir(course.id).uri : Paths.document.uri;
 
   function onMessage(e: WebViewMessageEvent) {
     let msg: BridgeMessage;
@@ -147,6 +150,7 @@ export function PlayerScreen({ course, onClose }: Props) {
           )}
           <Text style={styles.stuckText} selectable>
             {uri}
+            {'\n'}Access: {folder}
           </Text>
           <Pressable
             onPress={() => {
