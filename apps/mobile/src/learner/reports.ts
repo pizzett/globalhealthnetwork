@@ -30,7 +30,7 @@ export function queuedReports(): SafetyReport[] {
 }
 
 export function queueReport(r: SafetyReport) {
-  outbox().write(JSON.stringify([...queuedReports(), r]));
+  outbox().writeSync(JSON.stringify([...queuedReports(), r]));
 }
 
 /** Sends what's queued. Keeps anything that fails, to try again later. */
@@ -52,6 +52,6 @@ export async function sendQueuedReports(): Promise<number> {
       left.push(r);
     }
   }
-  outbox().write(JSON.stringify(left));
+  outbox().writeSync(JSON.stringify(left));
   return sent;
 }

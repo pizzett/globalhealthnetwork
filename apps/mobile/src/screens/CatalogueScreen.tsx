@@ -52,7 +52,7 @@ export function CatalogueScreen({ onClose }: { onClose: () => void }) {
       const c = parseCatalogue(await res.text());
       setCatalogue(c);
       setLang((l) => l ?? languages(c)[0] ?? null);
-      urlFile().write(root);
+      urlFile().writeSync(root);
     } catch (e) {
       setError(`Couldn't load the catalogue. Check your connection and try again. (${(e as Error).message})`);
     } finally {

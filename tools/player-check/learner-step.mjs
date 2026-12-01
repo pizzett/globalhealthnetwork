@@ -15,14 +15,13 @@ export async function learnerStep({ answer, answers, canAnswer, view, onward, ma
         if (acc) return click(acc) && 'accordion';
         const pin = view && [...document.querySelectorAll('.hotgraphic__pin')].find(b => vis(b) && !b.classList.contains('is-visited'));
         if (pin) return click(pin) && 'pin';
-        // A document to acknowledge: open it (kept in this tab), then tick.
+        // A document to acknowledge: open it the way a learner would, then tick.
+        // The app's bridge sends it to the document viewer, so the course stays.
         const doc = view && [...document.querySelectorAll('.acknowledge')].find(el => vis(el) && !el.querySelector('.js-acknowledge-tick').checked);
         if (doc) {
           const tick = doc.querySelector('.js-acknowledge-tick');
           if (!tick.disabled) return click(tick) && 'acknowledge';
           const link = doc.querySelector('.js-acknowledge-open');
-          link.removeAttribute('target');
-          link.addEventListener('click', e => e.preventDefault(), { once: true });
           return click(link) && 'open-document';
         }
         // Cards to sort: choose the first card left, then the pile it belongs in.

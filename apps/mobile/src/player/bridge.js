@@ -11,6 +11,11 @@
 // The app sets window.__GHLN_SEED__ = { courseId, cmi } before this runs.
 (function () {
   'use strict';
+  // The app injects this twice (before the page, and again after it loads, in
+  // case the first copy didn't run). Only the first copy to run sets things up.
+  if (window.__ghlnBridge) return;
+  window.__ghlnBridge = window.__ghlnLate ? 'late' : 'early';
+  window.__ghlnErrors = [];
   var seed = window.__GHLN_SEED__ || {};
   var data = Object.assign({}, seed.cmi || {});
   var lastError = '0';
@@ -186,7 +191,82 @@
     if (initialized && !finished) saveNow();
   });
 
+  // ---- New windows and documents -----------------------------------------
+  // A phone web view has no tabs, so a link that opens a new window (a PDF to
+  // acknowledge, a module "in its own window") would replace the course with
+  // no way back. Instead: course web pages open in a full-screen panel over
+  // the course with a "Back to course" button, and anything else (PDFs,
+  // images, video) goes to the app's document viewer. Web links go to the
+  // phone's browser.
+  function samePage(u) {
+    return u.protocol === location.protocol && u.pathname === location.pathname;
+  }
+  function showPanel(href) {
+    var old = document.getElementById('ghln-panel');
+    if (old) old.parentNode.removeChild(old);
+    var panel = document.createElement('div');
+    panel.id = 'ghln-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;background:#fff;display:flex;flex-direction:column';
+    var back = document.createElement('button');
+    back.type = 'button';
+    back.textContent = '\u2039 Back to course';
+    back.style.cssText = 'flex:none;text-align:left;font:16px -apple-system,system-ui,sans-serif;color:#fff;background:#0b4f6c;border:0;padding:14px 16px;min-height:48px';
+    var frame = document.createElement('iframe');
+    frame.title = 'Opened from the course';
+    frame.src = href;
+    frame.style.cssText = 'flex:1;border:0;width:100%';
+    back.addEventListener('click', function () { panel.parentNode && panel.parentNode.removeChild(panel); });
+    panel.appendChild(back);
+    panel.appendChild(frame);
+    document.body.appendChild(panel);
+    back.focus();
+    return frame.contentWindow;
+  }
+  function openOutside(href) {
+    post({ type: 'open', url: href });
+    // Enough of a window for courses that check or close what they opened.
+    return { closed: false, close: function () { this.closed = true; }, focus: function () {}, postMessage: function () {} };
+  }
+  function openLink(url) {
+    var u;
+    try { u = new URL(String(url), location.href); } catch (e) { return null; }
+    if (u.protocol === 'file:' && samePage(u)) { location.hash = u.hash; return window; }
+    if (u.protocol === 'file:' && /\.html?$/i.test(u.pathname)) return showPanel(u.href);
+    return openOutside(u.href);
+  }
+  window.open = function (url) { return openLink(url || 'about:blank'); };
+  // Capture phase, so the course's own click handlers (which may record that
+  // the document was opened) still run; only the browser's default is stopped.
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || e.defaultPrevented) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#' || /^javascript:/i.test(href)) return;
+    var u;
+    try { u = new URL(href, location.href); } catch (err) { return; }
+    var newWindow = (a.target && a.target !== '_self') || a.hasAttribute('download');
+    if (newWindow || !samePage(u)) {
+      e.preventDefault();
+      openLink(u.href);
+    }
+  }, true);
+
+  // Script errors, and (in the capture phase) local files that fail to load.
+  function noteError(text) {
+    window.__ghlnErrors.push(text);
+    if (window.__ghlnErrors.length > 10) window.__ghlnErrors.shift();
+    post({ type: 'error', message: text });
+  }
   window.addEventListener('error', function (e) {
-    post({ type: 'error', message: String(e.message || e) });
+    var t = e && e.target;
+    if (t && t !== window && (t.src || t.href)) noteError('Could not load ' + (t.src || t.href));
+    else noteError(String((e && e.message) || e) + (e && e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    noteError('Unhandled: ' + String((e && e.reason && (e.reason.message || e.reason)) || 'rejection'));
   });
+
+  post({ type: 'hello', phase: window.__ghlnBridge });
 })();
