@@ -75,9 +75,16 @@ function checkFiles(dir: Directory): string {
       }
     };
     walk(dir, 0);
-    const key = ['index_lms.html', 'adapt/js/scriptLoader.js', 'libraries/modernizr.js', 'adapt.css', 'course/config.json'];
-    const missing = key.filter((k) => !new File(dir, ...k.split('/')).exists);
-    return `Files on phone: ${count}. ${missing.length ? `Missing: ${missing.join(', ')}` : 'Key files present.'}`;
+    // Compare with the signed manifest's file list, which names every file.
+    let expected: string[] = [];
+    const m = new File(dir, 'ghln', 'manifest.json');
+    if (m.exists) expected = Object.keys(JSON.parse(m.textSync()).files ?? {});
+    const missing = expected.filter((k) => !new File(dir, ...k.split('/')).exists);
+    const folders = [...new Set(missing.map((k) => k.split('/')[0]))];
+    return (
+      `Files on phone: ${count} of ${expected.length + 2}. ` +
+      (missing.length ? `Missing ${missing.length}, in: ${folders.join(', ')}` : 'None missing.')
+    );
   } catch (e) {
     return `Couldn't list course files: ${String(e)}`;
   }

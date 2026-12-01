@@ -84,22 +84,26 @@ export async function installFromZip(id: string, zip: Uint8Array): Promise<Insta
   const tmp = new Directory(coursesDir(), `${id}.installing`);
   if (tmp.exists) tmp.delete();
   tmp.create();
-  const made = new Set<string>();
-  for (const [rel, bytes] of unpacked.files) {
-    const parts = rel.split('/');
-    for (let i = 1; i < parts.length; i++) {
-      const sub = parts.slice(0, i).join('/');
-      if (!made.has(sub)) {
-        const d = new Directory(tmp, ...parts.slice(0, i));
-        if (!d.exists) d.create({ intermediates: true, idempotent: true });
-        made.add(sub);
-      }
-    }
-    new File(tmp, ...parts).write(bytes);
-  }
+  writeFiles(tmp, unpacked.files);
   const dest = courseDir(id);
   if (dest.exists) dest.delete();
   tmp.rename(id);
+
+  // Check every file actually landed, and write any that didn't once more.
+  // (TestFlight build 3 found a course installed with its libraries/ folder
+  // missing, with no error at install time.)
+  let missing = missingFiles(dest, unpacked.files);
+  if (missing.length) {
+    const errors = writeFiles(dest, new Map(missing.map((m) => [m, unpacked.files.get(m)!])));
+    missing = missingFiles(dest, unpacked.files);
+    if (missing.length) {
+      dest.delete();
+      throw new PackageError(
+        `${missing.length} course files couldn't be saved on this phone (first: ${missing.slice(0, 3).join(', ')}).` +
+          (errors.length ? ` ${errors[0]}` : ''),
+      );
+    }
+  }
 
   const course: InstalledCourse = {
     id,
@@ -112,6 +116,39 @@ export async function installFromZip(id: string, zip: Uint8Array): Promise<Insta
   };
   saveIndex([...listInstalled().filter((c) => c.id !== id), course]);
   return course;
+}
+
+/** Writes files under root, making folders as needed. Returns any write errors. */
+function writeFiles(root: Directory, files: Map<string, Uint8Array>): string[] {
+  const errors: string[] = [];
+  const made = new Set<string>();
+  for (const [rel, bytes] of files) {
+    const parts = rel.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const sub = parts.slice(0, i).join('/');
+      if (!made.has(sub)) {
+        const d = new Directory(root, ...parts.slice(0, i));
+        if (!d.exists) d.create({ intermediates: true, idempotent: true });
+        made.add(sub);
+      }
+    }
+    try {
+      new File(root, ...parts).write(bytes);
+    } catch (e) {
+      errors.push(`${rel}: ${String((e as Error).message ?? e)}`);
+    }
+  }
+  return errors;
+}
+
+/** Files that are absent or the wrong size under root. */
+export function missingFiles(root: Directory, files: Map<string, Uint8Array>): string[] {
+  const out: string[] = [];
+  for (const [rel, bytes] of files) {
+    const f = new File(root, ...rel.split('/'));
+    if (!f.exists || f.size !== bytes.length) out.push(rel);
+  }
+  return out;
 }
 
 export function removeCourse(id: string) {
