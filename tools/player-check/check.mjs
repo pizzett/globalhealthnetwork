@@ -140,6 +140,18 @@ await sleep(2500);
 await first.page.screenshot({ path: join(outDir, '02-first-page.png') });
 await work(first.page, 'right');
 await first.page.screenshot({ path: join(outDir, '03-end.png') });
+const opened = first.messages.filter((m) => m.type === 'open');
+check(opened.length > 0 && first.page.url().split('#')[0].endsWith(course.launch),
+  `documents go to the app's viewer and the course stays open (${opened.map((m) => m.url.split('/').pop()).join(', ') || 'none opened'})`);
+// "Open in its own window" for a web page: a panel over the course with a way back.
+const panel = await first.page.evaluate(() => {
+  const w = window.open('course/en/images/module-slide19/story.html', '_blank');
+  const p = document.getElementById('ghln-panel');
+  const ok = !!p && !!w && w === p.querySelector('iframe').contentWindow;
+  p && p.querySelector('button').click();
+  return ok && !document.getElementById('ghln-panel');
+});
+check(panel, 'a web page opened in its own window shows over the course, and Back returns to it');
 const status = record['cmi.core.lesson_status'];
 check(['passed', 'completed'].includes(status), `the record on the "phone" says ${status ?? 'nothing'} (want passed)`);
 check(!!record['cmi.suspend_data'], 'progress (suspend data) is saved');

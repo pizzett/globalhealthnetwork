@@ -1,7 +1,7 @@
 // Plays an installed course offline in a web view (the "Adapt in a web view"
 // option from the PRD's Phase 0). The course is unmodified pptx2scorm output.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { Directory, File, Paths } from 'expo-file-system';
 import { BRIDGE_SOURCE } from '../player/bridge.generated';
@@ -20,6 +20,7 @@ type BridgeMessage =
   | { type: 'firstScreen' | 'pageChange'; ms: number; location: string }
   | { type: 'error'; message: string }
   | { type: 'hello'; phase: string }
+  | { type: 'open'; url: string }
   | { type: 'diag'; [k: string]: unknown };
 
 // Run in the page after it loads, to see how far the course got. It answers
@@ -103,6 +104,12 @@ export function PlayerScreen({ course, onClose }: Props) {
   const [problems, setProblems] = useState<string[]>([]);
   const [stuck, setStuck] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // A document the course opened (PDF, image, video), shown over the course.
+  const [viewing, setViewing] = useState<string | null>(null);
+  const openOutside = (url: string) => {
+    if (url.startsWith('file://')) setViewing(url);
+    else if (/^(https?|mailto|tel):/.test(url)) Linking.openURL(url).catch(() => {});
+  };
   const note = (p: string) => setProblems((prev) => [...prev, p].slice(-12));
   const web = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
   const probe = () => web.current?.injectJavaScript(PROBE);
@@ -148,6 +155,10 @@ export function PlayerScreen({ course, onClose }: Props) {
     }
     if (msg.type === 'hello') {
       note(`Bridge running (${msg.phase})`);
+      return;
+    }
+    if (msg.type === 'open') {
+      openOutside(msg.url);
       return;
     }
     if (msg.type === 'diag') {
@@ -304,15 +315,50 @@ export function PlayerScreen({ course, onClose }: Props) {
               note(`Page check (link): ${text}`);
               return false;
             }
-            if (req.url.startsWith('file://')) return true;
+            if (req.url.startsWith('file://')) {
+              // The course page itself (and its frames) load as normal. Any
+              // other page the course tries to replace itself with opens in
+              // the viewer instead, so the learner can always get back.
+              const path = (u: string) => u.split('#')[0].split('?')[0];
+              const top = (req as { isTopFrame?: boolean }).isTopFrame !== false;
+              if (!top || path(req.url) === path(uri)) return true;
+              setViewing(req.url);
+              return false;
+            }
             if (/^(https?|mailto|tel):/.test(req.url)) Linking.openURL(req.url).catch(() => {});
             return false;
           }}
+          onOpenWindow={(e) => openOutside(e.nativeEvent.targetUrl)}
           onRenderProcessGone={() => setCrashed('Android web view ran out of memory')}
           onContentProcessDidTerminate={() => setCrashed('iOS web view stopped')}
           style={styles.web}
         />
       )}
+      <Modal visible={viewing !== null} animationType="slide" onRequestClose={() => setViewing(null)}>
+        <View style={styles.root}>
+          <View style={[styles.bar, styles.viewerBar]}>
+            <Pressable onPress={() => setViewing(null)} accessibilityRole="button" style={styles.barButton}>
+              <Text style={styles.barText}>‹ Back to course</Text>
+            </Pressable>
+          </View>
+          {viewing && (
+            <WebView
+              source={{ uri: viewing }}
+              originWhitelist={['file://*']}
+              allowFileAccess
+              allowFileAccessFromFileURLs
+              allowUniversalAccessFromFileURLs={false}
+              allowingReadAccessToURL={courseDir(course.id).uri}
+              onShouldStartLoadWithRequest={(req) => {
+                if (req.url.startsWith('file://')) return true;
+                if (/^(https?|mailto|tel):/.test(req.url)) Linking.openURL(req.url).catch(() => {});
+                return false;
+              }}
+              style={styles.web}
+            />
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -336,6 +382,7 @@ const styles = StyleSheet.create({
   timings: { backgroundColor: '#f2f6f8', padding: 8, maxHeight: 180 },
   timingRow: { fontSize: 13, color: '#123', paddingVertical: 2 },
   web: { flex: 1 },
+  viewerBar: { paddingTop: Platform.OS === 'ios' ? 48 : 0 },
   stuck: { backgroundColor: '#fdf3e1', padding: 12, gap: 6 },
   stuckTitle: { fontSize: 16, fontWeight: '700', color: '#123' },
   stuckText: { fontSize: 13, color: '#123', marginBottom: 4 },
