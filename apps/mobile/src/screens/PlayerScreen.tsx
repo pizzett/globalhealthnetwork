@@ -1,9 +1,9 @@
 // Plays an installed course offline in a web view (the "Adapt in a web view"
 // option from the PRD's Phase 0). The course is unmodified pptx2scorm output.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { BRIDGE_SOURCE } from '../player/bridge.generated';
 import { courseDir, launchUri, loadRecord, saveRecord, type InstalledCourse } from '../courses/store';
 import { recordTiming, type Timing } from '../player/timings';
@@ -18,7 +18,70 @@ type BridgeMessage =
   | { type: 'commit'; cmi: Record<string, string> }
   | { type: 'initialize' | 'finish' }
   | { type: 'firstScreen' | 'pageChange'; ms: number; location: string }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | { type: 'hello'; phase: string }
+  | { type: 'diag'; [k: string]: unknown };
+
+// Run in the page after it loads, to see how far the course got. It answers
+// two ways (an app message and a link the app catches), in case one of them
+// is what's broken.
+const PROBE = `(function () {
+  var s;
+  try {
+    var b = document.body;
+    s = JSON.stringify({
+      type: 'diag',
+      ready: document.readyState,
+      bridge: window.__ghlnBridge || 'none',
+      api: typeof window.API,
+      rn: !!window.ReactNativeWebView,
+      seed: !!window.__GHLN_SEED__,
+      require: typeof window.require,
+      jquery: typeof window.$,
+      scripts: document.scripts.length,
+      body: b ? b.innerHTML.length : -1,
+      classes: document.documentElement.className.slice(0, 160),
+      errors: (window.__ghlnErrors || []).slice(-4)
+    });
+  } catch (e) {
+    s = JSON.stringify({ type: 'diag', failed: String(e) });
+  }
+  try { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(s); } catch (e) {}
+  try {
+    var f = document.createElement('iframe');
+    f.style.display = 'none';
+    f.src = 'ghlndiag:' + encodeURIComponent(s);
+    document.documentElement.appendChild(f);
+  } catch (e) {}
+})();
+true;`;
+
+function describeDiag(d: Record<string, unknown>): string {
+  const { type: _t, ...rest } = d;
+  return Object.entries(rest)
+    .map(([k, v]) => `${k}=${Array.isArray(v) ? (v.length ? v.join(' | ') : 'none') : String(v)}`)
+    .join(', ');
+}
+
+// What's actually in the installed course folder (TestFlight diagnosis).
+function checkFiles(dir: Directory): string {
+  try {
+    let count = 0;
+    const walk = (d: Directory, depth: number) => {
+      for (const item of d.list()) {
+        if (item instanceof Directory) {
+          if (depth < 8) walk(item, depth + 1);
+        } else count++;
+      }
+    };
+    walk(dir, 0);
+    const key = ['index_lms.html', 'adapt/js/scriptLoader.js', 'libraries/modernizr.js', 'adapt.css', 'course/config.json'];
+    const missing = key.filter((k) => !new File(dir, ...k.split('/')).exists);
+    return `Files on phone: ${count}. ${missing.length ? `Missing: ${missing.join(', ')}` : 'Key files present.'}`;
+  } catch (e) {
+    return `Couldn't list course files: ${String(e)}`;
+  }
+}
 
 export function PlayerScreen({ course, onClose }: Props) {
   const openedAt = useRef(Date.now());
@@ -33,13 +96,19 @@ export function PlayerScreen({ course, onClose }: Props) {
   const [problems, setProblems] = useState<string[]>([]);
   const [stuck, setStuck] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const note = (p: string) => setProblems((prev) => [...prev, p].slice(-6));
+  const note = (p: string) => setProblems((prev) => [...prev, p].slice(-12));
+  const web = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
+  const probe = () => web.current?.injectJavaScript(PROBE);
 
   useEffect(() => {
     started.current = false;
     setStuck(false);
     const t = setTimeout(() => {
-      if (!started.current) setStuck(true);
+      if (started.current) return;
+      setStuck(true);
+      note(checkFiles(courseDir(course.id)));
+      note('Checking the page…');
+      probe();
     }, 15000);
     return () => clearTimeout(t);
   }, [attempt]);
@@ -54,6 +123,9 @@ export function PlayerScreen({ course, onClose }: Props) {
     const seed = { courseId: course.id, cmi: loadRecord(course.id) };
     return `window.__GHLN_SEED__ = ${JSON.stringify(seed)};\n${BRIDGE_SOURCE}\ntrue;`;
   }, [course.id]);
+  // The same bridge again after the page loads, in case the first copy didn't
+  // run. It does nothing if the first copy is already there.
+  const injectedLate = useMemo(() => `window.__ghlnLate = 1;\n${injected}`, [injected]);
 
   const uri = launchUri(course);
   // Try again widens file access to the app's documents folder, in case the
@@ -65,6 +137,14 @@ export function PlayerScreen({ course, onClose }: Props) {
     try {
       msg = JSON.parse(e.nativeEvent.data);
     } catch {
+      return;
+    }
+    if (msg.type === 'hello') {
+      note(`Bridge running (${msg.phase})`);
+      return;
+    }
+    if (msg.type === 'diag') {
+      note(`Page check (app message): ${describeDiag(msg)}`);
       return;
     }
     if (msg.type !== 'error') {
@@ -139,19 +219,17 @@ export function PlayerScreen({ course, onClose }: Props) {
       {stuck && (
         <View style={styles.stuck} accessibilityLiveRegion="polite">
           <Text style={styles.stuckTitle}>The course hasn't started.</Text>
-          {problems.length === 0 ? (
-            <Text style={styles.stuckText}>No error was reported. It may still be loading.</Text>
-          ) : (
-            problems.map((p, i) => (
+          <ScrollView style={styles.stuckList}>
+            {problems.map((p, i) => (
               <Text key={i} style={styles.stuckText} selectable>
                 {p}
               </Text>
-            ))
-          )}
+            ))}
           <Text style={styles.stuckText} selectable>
             {uri}
             {'\n'}Access: {folder}
           </Text>
+          </ScrollView>
           <Pressable
             onPress={() => {
               setProblems([]);
@@ -187,6 +265,7 @@ export function PlayerScreen({ course, onClose }: Props) {
       ) : (
         <WebView
           key={attempt}
+          ref={web as never}
           source={{ uri }}
           onLoadStart={() => note('Loading started')}
           onLoadEnd={() => note('Page loaded')}
@@ -194,6 +273,7 @@ export function PlayerScreen({ course, onClose }: Props) {
           onHttpError={(e) => note(`Page error ${e.nativeEvent.statusCode}: ${e.nativeEvent.url}`)}
           originWhitelist={['file://*']}
           injectedJavaScriptBeforeContentLoaded={injected}
+          injectedJavaScript={injectedLate}
           onMessage={onMessage}
           // Local course files load other local files (Adapt reads its JSON
           // with XHR), so file access is on, but only inside this course folder.
@@ -209,6 +289,14 @@ export function PlayerScreen({ course, onClose }: Props) {
           webviewDebuggingEnabled={__DEV__}
           // Web links in a course open in the phone's browser, never in the player.
           onShouldStartLoadWithRequest={(req) => {
+            if (req.url.startsWith('ghlndiag:')) {
+              let text = req.url.slice('ghlndiag:'.length);
+              try {
+                text = describeDiag(JSON.parse(decodeURIComponent(text)));
+              } catch {}
+              note(`Page check (link): ${text}`);
+              return false;
+            }
             if (req.url.startsWith('file://')) return true;
             if (/^(https?|mailto|tel):/.test(req.url)) Linking.openURL(req.url).catch(() => {});
             return false;
@@ -243,7 +331,8 @@ const styles = StyleSheet.create({
   web: { flex: 1 },
   stuck: { backgroundColor: '#fdf3e1', padding: 12, gap: 6 },
   stuckTitle: { fontSize: 16, fontWeight: '700', color: '#123' },
-  stuckText: { fontSize: 13, color: '#123' },
+  stuckText: { fontSize: 13, color: '#123', marginBottom: 4 },
+  stuckList: { maxHeight: 320 },
   crash: { flex: 1, padding: 24, justifyContent: 'center' },
   crashText: { fontSize: 16, color: '#123', marginBottom: 16 },
   crashButton: { backgroundColor: '#0b4f6c', padding: 12, borderRadius: 6, alignSelf: 'flex-start' },

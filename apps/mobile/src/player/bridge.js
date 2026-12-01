@@ -11,6 +11,11 @@
 // The app sets window.__GHLN_SEED__ = { courseId, cmi } before this runs.
 (function () {
   'use strict';
+  // The app injects this twice (before the page, and again after it loads, in
+  // case the first copy didn't run). Only the first copy to run sets things up.
+  if (window.__ghlnBridge) return;
+  window.__ghlnBridge = window.__ghlnLate ? 'late' : 'early';
+  window.__ghlnErrors = [];
   var seed = window.__GHLN_SEED__ || {};
   var data = Object.assign({}, seed.cmi || {});
   var lastError = '0';
@@ -186,7 +191,20 @@
     if (initialized && !finished) saveNow();
   });
 
+  // Script errors, and (in the capture phase) local files that fail to load.
+  function noteError(text) {
+    window.__ghlnErrors.push(text);
+    if (window.__ghlnErrors.length > 10) window.__ghlnErrors.shift();
+    post({ type: 'error', message: text });
+  }
   window.addEventListener('error', function (e) {
-    post({ type: 'error', message: String(e.message || e) });
+    var t = e && e.target;
+    if (t && t !== window && (t.src || t.href)) noteError('Could not load ' + (t.src || t.href));
+    else noteError(String((e && e.message) || e) + (e && e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    noteError('Unhandled: ' + String((e && e.reason && (e.reason.message || e.reason)) || 'rejection'));
   });
+
+  post({ type: 'hello', phase: window.__ghlnBridge });
 })();
