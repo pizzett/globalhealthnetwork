@@ -11,6 +11,7 @@ templated PowerPoint deck into an Adapt course.
 
 | Path | What it is |
 | --- | --- |
+| `apps/website` | The public website, eachonelearn.org (static; deploy notes inside) |
 | `apps/mobile` | Prototype app (Expo, React Native, TypeScript). Plays pptx2scorm courses offline in a web view and keeps the learner's record on the phone |
 | `tools/player-check` | Desk check that plays a course through the app's bridge in headless Chromium, with a simulated learner |
 | `docs/phase-0` | How to test on a phone, and Phase 0 findings |
