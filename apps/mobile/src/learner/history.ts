@@ -32,7 +32,7 @@ export function loadHistory(): Achievement[] {
 }
 
 function saveHistory(list: Achievement[]) {
-  file().write(JSON.stringify(list));
+  file().writeSync(JSON.stringify(list));
 }
 
 /** The result a SCORM record shows, if it is a finished one. */

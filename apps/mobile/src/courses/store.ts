@@ -46,7 +46,7 @@ export function listInstalled(): InstalledCourse[] {
 
 function saveIndex(list: InstalledCourse[]) {
   ensure(coursesDir());
-  indexFile().write(JSON.stringify(list, null, 1));
+  indexFile().writeSync(JSON.stringify(list, null, 1));
 }
 
 export function courseDir(id: string): Directory {
@@ -90,8 +90,9 @@ export async function installFromZip(id: string, zip: Uint8Array): Promise<Insta
   tmp.rename(id);
 
   // Check every file actually landed, and write any that didn't once more.
-  // (TestFlight build 3 found a course installed with its libraries/ folder
-  // missing, with no error at install time.)
+  // (File.write() is asynchronous in this expo-file-system; un-awaited writes
+  // were still running when the folder was renamed, so files went missing.
+  // Everything here uses writeSync, and this check catches any repeat.)
   let missing = missingFiles(dest, unpacked.files);
   if (missing.length) {
     const errors = writeFiles(dest, new Map(missing.map((m) => [m, unpacked.files.get(m)!])));
@@ -133,7 +134,7 @@ function writeFiles(root: Directory, files: Map<string, Uint8Array>): string[] {
       }
     }
     try {
-      new File(root, ...parts).write(bytes);
+      new File(root, ...parts).writeSync(bytes);
     } catch (e) {
       errors.push(`${rel}: ${String((e as Error).message ?? e)}`);
     }
@@ -173,7 +174,7 @@ export function loadRecord(id: string): CmiData {
 
 export function saveRecord(id: string, cmi: CmiData) {
   ensure(recordsDir());
-  recordFile(id).write(JSON.stringify(cmi));
+  recordFile(id).writeSync(JSON.stringify(cmi));
 }
 
 export function clearRecord(id: string) {

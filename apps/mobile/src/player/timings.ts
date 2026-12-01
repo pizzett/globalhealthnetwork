@@ -31,7 +31,7 @@ export function readTimings(): Timing[] {
 export function recordTiming(t: Timing) {
   const all = readTimings();
   all.push(t);
-  logFile().write(JSON.stringify(all.slice(-2000)));
+  logFile().writeSync(JSON.stringify(all.slice(-2000)));
 }
 
 export function clearTimings() {

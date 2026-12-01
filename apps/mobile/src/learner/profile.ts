@@ -26,7 +26,7 @@ export function loadProfile(): Profile {
 }
 
 export function saveProfile(p: Profile) {
-  file().write(JSON.stringify(p));
+  file().writeSync(JSON.stringify(p));
 }
 
 /** Accepts a four-digit year between 1900 and this year. */
