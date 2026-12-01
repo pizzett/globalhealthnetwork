@@ -10,6 +10,7 @@ import { unpackCourseZip } from './unpack';
 import { unverifiedListing, type CourseListing } from './listing';
 import { PackageError, verifyPackage } from './signing';
 import { ALLOW_UNSIGNED, TRUSTED_KEYS } from './trustedKeys';
+import { COURSE_ID } from '../player/courseOrigin';
 
 export type InstalledCourse = {
   id: string;
@@ -53,7 +54,7 @@ export function courseDir(id: string): Directory {
   return new Directory(coursesDir(), id);
 }
 
-/** file:// URI of the course's launch page, for the web view. */
+/** file:// URI of the course's launch page, for the iOS web view. Android uses courseFileUrl. */
 export function launchUri(course: InstalledCourse): string {
   return new File(courseDir(course.id), ...course.launch.split('/')).uri;
 }
@@ -76,7 +77,8 @@ export async function installFromZip(id: string, zip: Uint8Array): Promise<Insta
   } else {
     throw new PackageError('This course has not been signed by the platform, so it cannot be installed.');
   }
-  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw new PackageError(`Invalid course id: ${id}`);
+  // One DNS label: on Android the id is the course's web origin (courseOrigin.ts).
+  if (!COURSE_ID.test(id)) throw new PackageError(`Invalid course id: ${id}`);
 
   // Unpack into a temporary folder, then swap it in, so a failed install
   // never leaves half a course behind.

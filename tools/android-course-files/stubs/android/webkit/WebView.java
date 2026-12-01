@@ -1,0 +1,1 @@
+package android.webkit; public class WebView { public android.content.Context ctx; public android.content.Context getContext(){return ctx;} }

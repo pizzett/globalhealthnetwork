@@ -1,0 +1,2 @@
+package android.webkit; public class WebResourceResponse { public String mime,enc,reason; public int code; public java.util.Map<String,String> headers; public java.io.InputStream body;
+ public WebResourceResponse(String m,String e,int c,String r,java.util.Map<String,String> h,java.io.InputStream b){mime=m;enc=e;code=c;reason=r;headers=h;body=b; if(c>=300&&c<400) throw new IllegalArgumentException("3xx");} }

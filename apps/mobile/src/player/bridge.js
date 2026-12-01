@@ -118,24 +118,33 @@
     LMSGetDiagnostic: function (code) { return window.API.LMSGetErrorString(code); }
   };
 
+  // ---- Local files ---------------------------------------------------------
+  // iOS opens the course from file://. Android opens it from the course's own
+  // origin (https://<id>.course.invalid/), answered by the app from the
+  // course folder only. Either way, "local" means a file of this course.
+  var fromFile = location.protocol === 'file:';
+  function isLocal(u) {
+    return fromFile ? u.protocol === 'file:' : u.origin === location.origin;
+  }
+
   // ---- fetch() for local files -------------------------------------------
-  // The course is opened from file://. iOS and Android web views refuse
-  // fetch() of file:// URLs, though XMLHttpRequest works. Adapt's connection
-  // check fetches connection.txt, so without this it decides the "LMS" is gone
-  // and shows "The course is not connected to the Learning Management System".
-  // Local requests go through XMLHttpRequest instead; anything else is
-  // passed to the real fetch.
+  // iOS and Android web views refuse fetch() of file:// URLs, though
+  // XMLHttpRequest works. Adapt's connection check fetches connection.txt, so
+  // without this it decides the "LMS" is gone and shows "The course is not
+  // connected to the Learning Management System". The app is the LMS, so that
+  // check always passes. Other file:// requests go through XMLHttpRequest;
+  // anything else is passed to the real fetch.
   var realFetch = window.fetch ? window.fetch.bind(window) : null;
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : (input && input.url) || String(input);
     var resolved;
     try { resolved = new URL(url, location.href); } catch (e) { resolved = null; }
+    // The app is the LMS, so it is always connected.
+    if (resolved && isLocal(resolved) && /\/connection\.txt$/.test(resolved.pathname)) {
+      return Promise.resolve(new Response('', { status: 200 }));
+    }
     if (!resolved || resolved.protocol !== 'file:') {
       return realFetch ? realFetch(input, init) : Promise.reject(new TypeError('fetch unavailable'));
-    }
-    // The app is the LMS, so it is always connected.
-    if (/\/connection\.txt$/.test(resolved.pathname)) {
-      return Promise.resolve(new Response('', { status: 200 }));
     }
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
@@ -199,7 +208,7 @@
   // images, video) goes to the app's document viewer. Web links go to the
   // phone's browser.
   function samePage(u) {
-    return u.protocol === location.protocol && u.pathname === location.pathname;
+    return isLocal(u) && u.pathname === location.pathname;
   }
   function showPanel(href) {
     var old = document.getElementById('ghln-panel');
@@ -232,8 +241,8 @@
   function openLink(url) {
     var u;
     try { u = new URL(String(url), location.href); } catch (e) { return null; }
-    if (u.protocol === 'file:' && samePage(u)) { location.hash = u.hash; return window; }
-    if (u.protocol === 'file:' && /\.html?$/i.test(u.pathname)) return showPanel(u.href);
+    if (isLocal(u) && samePage(u)) { location.hash = u.hash; return window; }
+    if (isLocal(u) && /\.html?$/i.test(u.pathname)) return showPanel(u.href);
     return openOutside(u.href);
   }
   window.open = function (url) { return openLink(url || 'about:blank'); };
