@@ -15,6 +15,7 @@ templated PowerPoint deck into an Adapt course.
 | `apps/mobile` | Prototype app (Expo, React Native, TypeScript). Plays pptx2scorm courses offline in a web view and keeps the learner's record on the phone |
 | `tools/player-check` | Desk check that plays a course through the app's bridge in headless Chromium, with a simulated learner |
 | `docs/phase-0` | How to test on a phone, and Phase 0 findings |
+| `prototypes/recognition` | Standalone prototype of portable recognition: issuer, phone holder, Course B SCORM package, mock LMS and tests. Not connected to the app yet |
 
 Phase 0 decides the course player: Adapt in an offline web view, or a native
 player. This repository holds the web view prototype first; the native spike

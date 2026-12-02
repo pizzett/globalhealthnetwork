@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock LMS</title>
+  <style>
+    :root { --ink: #1b2430; --muted: #4a5668; --line: #d5dbe3; --bg: #eef1f5; --card: #fff; --brand: #3a3f8f; --ok: #0b6e4f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+    header { background: var(--brand); color: #fff; padding: .75rem 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    header strong { font-size: 1.1rem; }
+    .wrap { max-width: 72rem; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); }
+    @media (max-width: 760px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+    h2 { font-size: 1rem; margin: 0 0 .75rem; }
+    label { display: block; font-weight: 600; margin: .5rem 0 .2rem; }
+    input, select { width: 100%; font: inherit; padding: .45rem .5rem; border: 1px solid var(--line); border-radius: 6px; }
+    button { font: inherit; padding: .5rem .9rem; border-radius: 6px; border: 0; background: var(--brand); color: #fff; cursor: pointer; margin-top: .75rem; }
+    .path { border: 1px solid var(--line); border-radius: 8px; padding: .6rem; margin-top: .5rem; }
+    .path small { color: var(--muted); display: block; }
+    .badge { display: inline-block; padding: .1rem .5rem; border-radius: 99px; font-size: .8rem; background: #e2e5ea; }
+    .badge.passed { background: var(--ok); color: #fff; }
+    iframe { width: 100%; height: 760px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    pre { background: #11151b; color: #c9d4e3; padding: .75rem; border-radius: 8px; font-size: .8rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Northside Hospital LMS (mock)</strong>
+    <span>Stands in for an employer's LMS. Course B runs exactly as it would in a real one.</span>
+  </header>
+  <div class="wrap">
+    <div>
+      <section class="card">
+        <h2>Signed-in learner</h2>
+        <form id="launch">
+          <label for="name">Name (as the LMS holds it)</label>
+          <input id="name" value="Citizen, Jane" autocomplete="off">
+          <label for="lid">LMS learner ID</label>
+          <input id="lid" value="NS-004417" autocomplete="off">
+          <label for="req">Requirement</label>
+          <select id="req">
+            <option value="hand-hygiene">Hand hygiene</option>
+            <option value="manual-handling">Manual handling</option>
+          </select>
+          <button type="submit">Launch Course B</button>
+        </form>
+      </section>
+      <section class="card" style="margin-top:1rem">
+        <h2>Program: <span id="prog-title">Hand hygiene</span> <span class="badge" id="status-badge">not attempted</span></h2>
+        <div class="path"><strong>Course A</strong> <small>Northside's own module (not part of this prototype)</small></div>
+        <div class="path"><strong>Course B</strong> <small>Use a completion from EachOne</small></div>
+      </section>
+      <section class="card" style="margin-top:1rem">
+        <h2>SCORM calls</h2>
+        <pre id="calls" aria-live="off"></pre>
+      </section>
+    </div>
+    <section class="card">
+      <h2>Course B</h2>
+      <iframe id="sco" title="Course B" src="about:blank"></iframe>
+    </section>
+  </div>
+<script>
+  // A minimal SCORM 1.2 run-time (API adapter). Enough for Course B: it keeps
+  // the cmi data model in memory and logs every call.
+  const calls = document.getElementById('calls');
+  const badge = document.getElementById('status-badge');
+  function logCall(t) { calls.textContent += t + '\n'; calls.scrollTop = calls.scrollHeight; }
+
+  function makeApi(name, id) {
+    const cmi = {
+      'cmi.core.student_name': name,
+      'cmi.core.student_id': id,
+      'cmi.core.lesson_status': 'not attempted',
+      'cmi.core.score.raw': '',
+      'cmi.core.entry': 'ab-initio',
+    };
+    window.__lms = { cmi, commits: 0 };
+    let open = false;
+    return {
+      LMSInitialize() { open = true; logCall('LMSInitialize'); return 'true'; },
+      LMSFinish() { open = false; logCall('LMSFinish'); return 'true'; },
+      LMSGetValue(k) { const v = cmi[k] ?? ''; logCall(`LMSGetValue ${k} -> ${v}`); return v; },
+      LMSSetValue(k, v) {
+        if (!open) return 'false';
+        cmi[k] = String(v);
+        logCall(`LMSSetValue ${k} = ${v}`);
+        if (k === 'cmi.core.lesson_status') { badge.textContent = v; badge.className = 'badge ' + (v === 'passed' ? 'passed' : ''); }
+        return 'true';
+      },
+      LMSCommit() { window.__lms.commits++; logCall('LMSCommit'); return 'true'; },
+      LMSGetLastError() { return '0'; },
+      LMSGetErrorString() { return ''; },
+      LMSGetDiagnostic() { return ''; },
+    };
+  }
+
+  document.getElementById('launch').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const req = document.getElementById('req');
+    document.getElementById('prog-title').textContent = req.options[req.selectedIndex].text;
+    calls.textContent = '';
+    badge.textContent = 'not attempted'; badge.className = 'badge';
+    window.API = makeApi(document.getElementById('name').value, document.getElementById('lid').value);
+    document.getElementById('sco').src = 'course/index.html?requirementId=' + encodeURIComponent(req.value) + '&t=' + Date.now();
+  });
+</script>
+</body>
+</html>

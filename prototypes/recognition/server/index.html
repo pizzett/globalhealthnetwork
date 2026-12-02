@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recognition prototype</title>
+  <style>
+    body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b2430; background: #f4f7fa; }
+    main { max-width: 36rem; margin: 0 auto; padding: 1.5rem 1rem; }
+    a.big { display: block; background: #fff; border: 1px solid #d5dbe3; border-radius: 12px; padding: 1rem; margin: .75rem 0; color: inherit; text-decoration: none; }
+    a.big strong { color: #0b6e4f; }
+    a.big:focus-visible { outline: 3px solid #1f5fbf; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>EachOne portable recognition: prototype</h1>
+    <p>A standalone test of the Course B claim: an LMS shows a QR code, the phone that holds the completion signs it, and the LMS is told the result.</p>
+    <a class="big" href="/holder/"><strong>On your phone: EachOne holder</strong><br>Get a test completion, then scan the QR code in the LMS.</a>
+    <a class="big" href="/lms/"><strong>On your computer: mock LMS</strong><br>Launch Course B as an employer's learner would.</a>
+    <p id="phone-qr-wrap" hidden>To open the holder on your iPhone, scan this with the Camera app:<br><span id="phone-qr" style="display:inline-block;background:#fff;padding:10px;border-radius:8px;margin-top:.5rem;line-height:0"></span></p>
+    <a class="big" href="/admin/"><strong>Claim log</strong><br>What the employer's education lead would see (needs the admin token printed when the server started).</a>
+  </main>
+  <script src="/shared/qrcode.js"></script>
+  <script>
+    // Handy on a computer: a QR code that opens the holder on the phone.
+    if (!/^(localhost|127\.)/.test(location.hostname)) {
+      const qr = qrcode(0, 'M'); qr.addData(location.origin + '/holder/'); qr.make();
+      document.getElementById('phone-qr').innerHTML = qr.createImgTag(5, 0, 'QR code to open the holder');
+      document.getElementById('phone-qr-wrap').hidden = false;
+    }
+  </script>
+</body>
+</html>

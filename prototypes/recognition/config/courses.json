@@ -1,0 +1,35 @@
+{
+  "_note": "Test courses the prototype issuer can sign credentials for. In the real platform these come from signed course packages (BE-01).",
+  "courses": [
+    {
+      "courseId": "clean-hands",
+      "title": "Clean hands",
+      "sponsor": "Riverside Health (test sponsor)",
+      "version": "2.1",
+      "contentFingerprint": "sha256:5d1c0f3a9b7e2c4d8f6a1b3c5e7d9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e",
+      "objectives": ["Know the 5 moments for hand hygiene", "Choose soap and water or alcohol-based hand rub"],
+      "cpdHours": 0.5,
+      "validMonths": 24
+    },
+    {
+      "courseId": "clean-hands",
+      "title": "Clean hands",
+      "sponsor": "Riverside Health (test sponsor)",
+      "version": "1.0",
+      "contentFingerprint": "sha256:0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b",
+      "objectives": ["Know the 5 moments for hand hygiene"],
+      "cpdHours": 0.5,
+      "validMonths": 24
+    },
+    {
+      "courseId": "manual-handling",
+      "title": "Safe manual handling",
+      "sponsor": "Riverside Health (test sponsor)",
+      "version": "1.0",
+      "contentFingerprint": "sha256:9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0",
+      "objectives": ["Assess a load before lifting"],
+      "cpdHours": 1,
+      "validMonths": 12
+    }
+  ]
+}
