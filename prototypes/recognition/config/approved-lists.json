@@ -1,0 +1,38 @@
+{
+  "_note": "Organisations' approved course lists (PRD REC-04). These live on the server, never in the Course B package, so an organisation can change them without re-uploading anything to its LMS.",
+  "organisations": [
+    {
+      "orgId": "northside-test",
+      "name": "Northside Hospital (test)",
+      "requirements": [
+        {
+          "requirementId": "hand-hygiene",
+          "title": "Hand hygiene",
+          "nameMismatch": "course-a",
+          "accepts": [
+            {
+              "courseId": "clean-hands",
+              "minVersion": "2.0",
+              "recencyMonths": 12,
+              "approvedBy": "Education lead (test)",
+              "approvedAt": "2026-12-02T00:00:00Z"
+            }
+          ]
+        },
+        {
+          "requirementId": "manual-handling",
+          "title": "Manual handling",
+          "nameMismatch": "manual-review",
+          "accepts": [
+            {
+              "courseId": "manual-handling",
+              "minVersion": "1.0",
+              "approvedBy": "Education lead (test)",
+              "approvedAt": "2026-12-02T00:00:00Z"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

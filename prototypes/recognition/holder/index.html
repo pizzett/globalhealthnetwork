@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b6e4f">
+  <title>EachOne holder (prototype)</title>
+  <style>
+    :root { --ink: #1b2430; --muted: #4a5668; --line: #d5dbe3; --bg: #f4f7fa; --card: #fff; --brand: #0b6e4f; --bad: #a3261b; --focus: #1f5fbf; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 17px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+    header { background: var(--brand); color: #fff; padding: calc(env(safe-area-inset-top) + .75rem) 1rem .75rem; }
+    header h1 { font-size: 1.15rem; margin: 0; }
+    header p { margin: .1rem 0 0; font-size: .85rem; opacity: .9; }
+    main { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+    label { display: block; font-weight: 600; margin: .6rem 0 .25rem; }
+    input, select { width: 100%; font: inherit; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+    button { font: inherit; width: 100%; padding: .75rem; border-radius: 12px; border: 1px solid var(--brand); background: var(--brand); color: #fff; margin-top: .75rem; cursor: pointer; }
+    button.secondary { background: #fff; color: var(--brand); }
+    button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .cred { border: 1px solid var(--line); border-radius: 12px; padding: .75rem; margin-top: .5rem; display: flex; gap: .6rem; align-items: flex-start; }
+    .cred input { width: auto; margin-top: .3rem; }
+    .cred small, .muted { color: var(--muted); font-size: .9rem; }
+    .tag { display: inline-block; font-size: .75rem; padding: .05rem .45rem; border-radius: 99px; background: #e2e5ea; margin-left: .3rem; }
+    .tag.good { background: #d6f0e5; color: #064a35; }
+    .result { font-weight: 700; font-size: 1.1rem; }
+    .ok { color: var(--brand); }
+    .bad { color: var(--bad); }
+    details summary { cursor: pointer; font-weight: 600; }
+    fieldset { border: 0; padding: 0; margin: 0; }
+    .radio { display: flex; gap: .5rem; align-items: flex-start; margin: .4rem 0; font-weight: 400; }
+    .radio input { width: auto; margin-top: .3rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EachOne holder</h1>
+    <p>Prototype. Stands in for the EachOne app on your phone.</p>
+  </header>
+  <main>
+    <!-- Claim screen (opened by scanning Course B's QR code) -->
+    <section class="card" id="claim" hidden aria-live="polite">
+      <h2 id="claim-title">Use a completion</h2>
+      <p id="claim-intro"></p>
+      <div id="claim-creds"></div>
+      <details style="margin-top:.75rem">
+        <summary>Tester options</summary>
+        <fieldset>
+          <legend class="muted">Try a claim that should fail:</legend>
+          <label class="radio"><input type="radio" name="mode" value="normal" checked> Normal claim</label>
+          <label class="radio"><input type="radio" name="mode" value="other-key"> Sign with a different phone's key (wrong device)</label>
+          <label class="radio"><input type="radio" name="mode" value="tamper"> Send a credential with the name changed (tampered)</label>
+        </fieldset>
+      </details>
+      <button type="button" id="claim-go">Share and sign</button>
+      <p class="muted" style="font-size:.85rem">In the app, this step asks for Face ID or your passcode before the phone's key signs.</p>
+      <button type="button" class="secondary" id="claim-cancel">Cancel</button>
+      <p id="claim-result" class="result" role="status"></p>
+    </section>
+
+    <div id="home">
+      <section class="card">
+        <h2>My completions</h2>
+        <div id="creds"><p class="muted">None yet.</p></div>
+      </section>
+
+      <section class="card">
+        <h2>Type a code</h2>
+        <p class="muted">If you can't scan the QR code, type the code shown in your LMS.</p>
+        <form id="code-form">
+          <label for="code">Code</label>
+          <input id="code" autocomplete="off" autocapitalize="characters" inputmode="text" placeholder="ABC 123">
+          <button type="submit">Continue</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Complete a test course</h2>
+        <p class="muted">Pretend you finished a course in the app. The test issuer signs a completion bound to this phone's key.</p>
+        <form id="issue-form">
+          <label for="learner">Your name</label>
+          <input id="learner" value="Jane Citizen" autocomplete="name">
+          <label for="course">Course</label>
+          <select id="course">
+            <option value="clean-hands|2.1">Clean hands, version 2.1</option>
+            <option value="clean-hands|1.0">Clean hands, version 1.0 (old version)</option>
+            <option value="manual-handling|1.0">Safe manual handling, version 1.0</option>
+          </select>
+          <label for="when">Completed</label>
+          <select id="when">
+            <option value="0">Today</option>
+            <option value="18">18 months ago</option>
+            <option value="30">30 months ago (expired)</option>
+          </select>
+          <button type="submit">Complete and get my credential</button>
+        </form>
+        <p id="issue-msg" role="status"></p>
+      </section>
+
+      <section class="card">
+        <h2>This phone's key</h2>
+        <p class="muted" id="key-info">Checking…</p>
+        <button type="button" class="danger" id="reset">Reset (as if the phone was lost)</button>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="holder.js"></script>
+</body>
+</html>

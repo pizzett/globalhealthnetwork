@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claim log</title>
+  <style>
+    body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b2430; background: #f4f7fa; }
+    main { max-width: 80rem; margin: 0 auto; padding: 1rem; }
+    .scroll { overflow-x: auto; background: #fff; border: 1px solid #d5dbe3; border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+    th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #e6eaf0; white-space: nowrap; }
+    .passed { color: #0b6e4f; font-weight: 600; } .failed, .refused { color: #a3261b; font-weight: 600; }
+    input, button { font: inherit; padding: .45rem .6rem; border-radius: 6px; border: 1px solid #d5dbe3; }
+    button { background: #3a3f8f; color: #fff; border: 0; cursor: pointer; }
+    form { display: flex; gap: .5rem; flex-wrap: wrap; margin: .5rem 0 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Claim log (REC-17)</h1>
+    <form id="tok"><label for="t">Admin token</label><input id="t" autocomplete="off"><button>Show log</button></form>
+    <form id="rev"><label for="cid">Revoke credential ID</label><input id="cid" size="48" placeholder="urn:uuid:…"><button>Revoke</button><span id="revmsg"></span></form>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>Type</th><th>Requirement</th><th>LMS learner</th><th>Course</th><th>Result</th><th>Reason</th><th>Credential</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </main>
+<script>
+  const t = document.getElementById('t');
+  try { t.value = sessionStorage.getItem('adminToken') || ''; } catch {}
+  async function load() {
+    try { sessionStorage.setItem('adminToken', t.value); } catch {}
+    const r = await fetch('/api/admin/log', { headers: { Authorization: 'Bearer ' + t.value } });
+    if (!r.ok) { document.getElementById('rows').innerHTML = '<tr><td colspan="8">Wrong admin token.</td></tr>'; return; }
+    const { log } = await r.json();
+    document.getElementById('rows').replaceChildren(...log.slice().reverse().map(e => {
+      const tr = document.createElement('tr');
+      const cells = [e.at, e.type, `${e.orgId ?? ''} / ${e.requirementId ?? ''}`, e.type === 'approved-list' ? `approved by ${e.approvedBy}` : `${e.lmsLearnerName ?? ''} ${e.lmsLearnerId ?? ''}`,
+        e.courseId ? `${e.courseId} ${e.version ?? (e.minVersion ? '≥' + e.minVersion : '')}` : '', e.outcome ?? (e.type === 'claim-refused' ? 'refused' : ''), e.reason ?? '', e.credentialId ?? ''];
+      for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
+      tr.children[5].className = tr.children[5].textContent;
+      return tr;
+    }));
+  }
+  document.getElementById('tok').addEventListener('submit', e => { e.preventDefault(); load(); });
+  document.getElementById('rev').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await fetch('/api/admin/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t.value }, body: JSON.stringify({ credentialId: document.getElementById('cid').value.trim() }) });
+    document.getElementById('revmsg').textContent = r.ok ? 'Revoked.' : 'Not found (or wrong token).';
+  });
+  if (t.value) load();
+</script>
+</body>
+</html>

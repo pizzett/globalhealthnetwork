@@ -1,0 +1,12 @@
+{
+  "name": "eachone-recognition-prototype",
+  "private": true,
+  "type": "module",
+  "description": "Standalone prototype of portable recognition: issuer, phone holder, Course B SCORM package and a mock LMS",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/server.mjs",
+    "package": "node tools/build-package.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
