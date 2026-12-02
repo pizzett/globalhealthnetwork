@@ -1,0 +1,261 @@
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/CourseFiles.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/CourseFiles.java
+new file mode 100644
+index 0000000..6d75774
+--- /dev/null
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/CourseFiles.java
+@@ -0,0 +1,181 @@
++package com.reactnativecommunity.webview;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FilterInputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.util.Locale;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++/**
++ * EachOne (APP-05): serves an installed course to the web view from its own
++ * folder only, so a course's scripts can't read other files in app storage.
++ *
++ * Each course gets its own web origin, https://<course id>.course.invalid/,
++ * which maps to <files>/courses/<course id>/. Requests to that origin are
++ * answered from that folder and never reach the network (".invalid" can't
++ * resolve). Anything outside the folder, such as the learner's records, is
++ * refused. Pure Java so it can be tested off the phone.
++ */
++public final class CourseFiles {
++  private CourseFiles() {}
++
++  /** The same rule as the app's install check (src/courses/store.ts). */
++  private static final Pattern HOST = Pattern.compile("^([a-z0-9][a-z0-9-]{0,62})\\.course\\.invalid$");
++
++  /** True for any host under course.invalid, served or refused, never fetched. */
++  public static boolean isCourseHost(String host) {
++    if (host == null) return false;
++    String h = host.toLowerCase(Locale.ROOT);
++    return h.equals("course.invalid") || h.endsWith(".course.invalid");
++  }
++
++  /** The course id in a course host, or null. */
++  public static String courseId(String host) {
++    if (host == null) return null;
++    Matcher m = HOST.matcher(host.toLowerCase(Locale.ROOT));
++    return m.matches() ? m.group(1) : null;
++  }
++
++  /**
++   * The file a request asks for, or null if it isn't a file inside that
++   * course's folder. path is the URL path already percent-decoded.
++   */
++  public static File resolve(File filesDir, String host, String path) {
++    String id = courseId(host);
++    if (id == null || path == null || path.indexOf('\0') >= 0) return null;
++    File root = new File(new File(filesDir, "courses"), id);
++    try {
++      String rootPath = root.getCanonicalPath();
++      File target = new File(root, path).getCanonicalFile();
++      if (!target.getPath().startsWith(rootPath + File.separator)) return null;
++      return target.isFile() ? target : null;
++    } catch (IOException e) {
++      return null;
++    }
++  }
++
++  /** Media type for a course file, from its name. */
++  public static String mimeType(String name) {
++    String n = name.toLowerCase(Locale.ROOT);
++    int dot = n.lastIndexOf('.');
++    String ext = dot >= 0 ? n.substring(dot + 1) : "";
++    switch (ext) {
++      case "html": case "htm": return "text/html";
++      case "js": case "mjs": return "text/javascript";
++      case "css": return "text/css";
++      case "json": return "application/json";
++      case "xml": return "application/xml";
++      case "txt": return "text/plain";
++      case "svg": return "image/svg+xml";
++      case "png": return "image/png";
++      case "jpg": case "jpeg": return "image/jpeg";
++      case "gif": return "image/gif";
++      case "webp": return "image/webp";
++      case "ico": return "image/x-icon";
++      case "woff": return "font/woff";
++      case "woff2": return "font/woff2";
++      case "ttf": return "font/ttf";
++      case "otf": return "font/otf";
++      case "eot": return "application/vnd.ms-fontobject";
++      case "mp4": case "m4v": return "video/mp4";
++      case "webm": return "video/webm";
++      case "mp3": return "audio/mpeg";
++      case "m4a": return "audio/mp4";
++      case "ogg": case "oga": return "audio/ogg";
++      case "wav": return "audio/wav";
++      case "vtt": return "text/vtt";
++      case "pdf": return "application/pdf";
++      default: return "application/octet-stream";
++    }
++  }
++
++  public static boolean isText(String mime) {
++    return mime.startsWith("text/") || mime.equals("application/json")
++      || mime.equals("application/xml") || mime.equals("image/svg+xml");
++  }
++
++  /**
++   * A single "bytes=" range as {start, end} (inclusive), or null to send the
++   * whole file. {-1, -1} means the range can't be satisfied (416).
++   */
++  public static long[] range(String header, long length) {
++    if (header == null) return null;
++    Matcher m = Pattern.compile("^\\s*bytes\\s*=\\s*(\\d*)\\s*-\\s*(\\d*)\\s*$").matcher(header);
++    if (!m.matches()) return null; // several ranges or junk: send it all
++    String a = m.group(1), b = m.group(2);
++    try {
++      long start, end;
++      if (a.isEmpty()) {
++        if (b.isEmpty()) return null;
++        long suffix = Long.parseLong(b);
++        if (suffix == 0) return new long[] {-1, -1};
++        start = Math.max(0, length - suffix);
++        end = length - 1;
++      } else {
++        start = Long.parseLong(a);
++        end = b.isEmpty() ? length - 1 : Math.min(Long.parseLong(b), length - 1);
++      }
++      if (start >= length || start > end) return new long[] {-1, -1};
++      return new long[] {start, end};
++    } catch (NumberFormatException e) {
++      return null;
++    }
++  }
++
++  /** Opens length bytes of a file from start, for a range response. */
++  public static InputStream openSlice(File file, long start, long length) throws IOException {
++    FileInputStream in = new FileInputStream(file);
++    try {
++      long left = start;
++      while (left > 0) {
++        long n = in.skip(left);
++        if (n <= 0) throw new IOException("Couldn't seek in " + file.getName());
++        left -= n;
++      }
++    } catch (IOException e) {
++      in.close();
++      throw e;
++    }
++    return new Slice(in, length);
++  }
++
++  private static final class Slice extends FilterInputStream {
++    private long left;
++
++    Slice(InputStream in, long length) {
++      super(in);
++      left = length;
++    }
++
++    @Override
++    public int read() throws IOException {
++      if (left <= 0) return -1;
++      int b = super.read();
++      if (b >= 0) left--;
++      return b;
++    }
++
++    @Override
++    public int read(byte[] buf, int off, int len) throws IOException {
++      if (left <= 0) return -1;
++      int n = super.read(buf, off, (int) Math.min(len, left));
++      if (n > 0) left -= n;
++      return n;
++    }
++
++    @Override
++    public long skip(long n) throws IOException {
++      long s = super.skip(Math.min(n, left));
++      left -= s;
++      return s;
++    }
++
++    @Override
++    public int available() throws IOException {
++      return (int) Math.min(super.available(), left);
++    }
++  }
++}
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+index 209b855..eaa3761 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+@@ -138,6 +138,69 @@ public class RNCWebViewClient extends WebViewClient {
+         return this.shouldOverrideUrlLoading(view, url);
+     }
+ 
++    // EachOne (APP-05): a course is served from its own folder at
++    // https://<course id>.course.invalid/, so it never needs file access and
++    // can't read anything else in the app's storage. See CourseFiles.
++    @Override
++    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
++        android.net.Uri url = request.getUrl();
++        String host = url.getHost();
++        if (!CourseFiles.isCourseHost(host)) {
++            return super.shouldInterceptRequest(view, request);
++        }
++        java.util.Map<String, String> headers = new java.util.HashMap<>();
++        headers.put("Cache-Control", "no-store");
++        headers.put("X-Content-Type-Options", "nosniff");
++        String method = request.getMethod();
++        boolean head = "HEAD".equalsIgnoreCase(method);
++        if (!"https".equalsIgnoreCase(url.getScheme()) || !(head || "GET".equalsIgnoreCase(method))) {
++            return courseStatus(403, "Forbidden", headers);
++        }
++        java.io.File file = CourseFiles.resolve(view.getContext().getFilesDir(), host, url.getPath());
++        if (file == null) {
++            return courseStatus(404, "Not Found", headers);
++        }
++        String mime = CourseFiles.mimeType(file.getName());
++        String encoding = CourseFiles.isText(mime) ? "UTF-8" : null;
++        long length = file.length();
++        String rangeHeader = null;
++        java.util.Map<String, String> requestHeaders = request.getRequestHeaders();
++        if (requestHeaders != null) {
++            for (java.util.Map.Entry<String, String> h : requestHeaders.entrySet()) {
++                if ("range".equalsIgnoreCase(h.getKey())) rangeHeader = h.getValue();
++            }
++        }
++        long[] range = CourseFiles.range(rangeHeader, length);
++        headers.put("Accept-Ranges", "bytes");
++        try {
++            if (range == null) {
++                headers.put("Content-Length", String.valueOf(length));
++                java.io.InputStream body = head
++                    ? new java.io.ByteArrayInputStream(new byte[0])
++                    : new java.io.FileInputStream(file);
++                return new WebResourceResponse(mime, encoding, 200, "OK", headers, body);
++            }
++            if (range[0] < 0) {
++                headers.put("Content-Range", "bytes */" + length);
++                return courseStatus(416, "Range Not Satisfiable", headers);
++            }
++            long count = range[1] - range[0] + 1;
++            headers.put("Content-Range", "bytes " + range[0] + "-" + range[1] + "/" + length);
++            headers.put("Content-Length", String.valueOf(count));
++            java.io.InputStream body = head
++                ? new java.io.ByteArrayInputStream(new byte[0])
++                : CourseFiles.openSlice(file, range[0], count);
++            return new WebResourceResponse(mime, encoding, 206, "Partial Content", headers, body);
++        } catch (java.io.IOException e) {
++            return courseStatus(500, "Internal Server Error", headers);
++        }
++    }
++
++    private static WebResourceResponse courseStatus(int code, String reason, java.util.Map<String, String> headers) {
++        return new WebResourceResponse("text/plain", "UTF-8", code, reason, headers,
++            new java.io.ByteArrayInputStream(new byte[0]));
++    }
++
+     @Override
+     public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
+         if (basicAuthCredential != null) {

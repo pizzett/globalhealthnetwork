@@ -91,6 +91,14 @@ Revisit this decision if any of these happens:
    storage, such as other courses' records. Before real courses ship, serve
    courses through Android's WebViewAssetLoader (or a local scheme) limited to
    the course's own folder. iOS already limits reads to the course folder.
+   **Done (1 December 2026):** Android now opens each course from its own
+   origin, `https://<course id>.course.invalid/`, answered by the app from
+   that course's folder only, with web view file access turned off. The file
+   server is a small patch to react-native-webview
+   (`apps/mobile/patches/`, `CourseFiles.java`), checked at the desk by
+   `tools/android-course-files/check.mjs` and
+   `tools/player-check/check.mjs --android`. Still to confirm on a real
+   Android phone.
 2. **PRD changes:** see below.
 3. **TestFlight submission** of a cut-down app (catalogue, one course, record,
    report button) to test App Review early. Needs an Apple Developer account.

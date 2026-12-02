@@ -8,7 +8,11 @@
 // This is not the reference phone. CPU throttling (default 6x) gives a rough
 // idea of a low-end Android phone; real numbers come from the app on the device.
 //
-//   node tools/player-check/check.mjs [course.zip] [--cpu 6] [--out dir]
+// --android plays it the way the Android app does instead (APP-05): from the
+// course's own origin, https://check.course.invalid/, answered from the course
+// folder only (as CourseFiles.java does on the phone), with no file access.
+//
+//   node tools/player-check/check.mjs [course.zip] [--cpu 6] [--out dir] [--android]
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +33,9 @@ const flag = (name, fallback) => {
   return i >= 0 ? args.splice(i, 2)[1] : fallback;
 };
 const cpu = Number(flag('--cpu', '6'));
+const android = args.includes('--android');
+if (android) args.splice(args.indexOf('--android'), 1);
+const ORIGIN = 'https://check.course.invalid';
 const outDir = resolve(flag('--out', join(here, 'out')));
 const zipPath = resolve(args[0] ?? join(mobile, 'assets/courses/riverside.zip'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +64,26 @@ const answers = Object.fromEntries(
 );
 
 mkdirSync(outDir, { recursive: true });
-const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
+const browser = await chromium.launch({ args: android ? [] : ['--allow-file-access-from-files'] });
+// Something a course must never read: the learner's records sit beside the
+// courses folder on the phone.
+const secret = join(dirname(dir), `ghln-records-${Date.now()}.json`);
+writeFileSync(secret, '{"secret":true}');
+const isLocalUrl = (u) => (android ? u.startsWith(ORIGIN + '/') : u.startsWith('file://'));
+
+// Android's course server, as in CourseFiles.java: files inside this course's
+// folder only, 404 for everything else, nothing from the network.
+async function serveCourse(route) {
+  const u = new URL(route.request().url());
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', mp4: 'video/mp4', mp3: 'audio/mpeg', pdf: 'application/pdf', txt: 'text/plain', xml: 'application/xml' };
+  const target = resolve(dir, '.' + decodeURIComponent(u.pathname));
+  let ok = u.protocol === 'https:' && u.host === new URL(ORIGIN).host && target.startsWith(dir + '/');
+  let body;
+  try { body = ok ? readFileSync(target) : null; } catch { ok = false; }
+  if (!ok) return route.fulfill({ status: 404, body: '' });
+  const ext = target.split('.').pop().toLowerCase();
+  return route.fulfill({ status: 200, body, contentType: types[ext] ?? 'application/octet-stream' });
+}
 
 let record = {};
 const timings = [];
@@ -77,8 +103,9 @@ async function open(label) {
   const external = [];
   const errors = [];
   page.on('request', (r) => {
-    if (!r.url().startsWith('file://')) external.push(r.url());
+    if (!isLocalUrl(r.url())) external.push(r.url());
   });
+  if (android) await page.route(/^https?:\/\/([^/]+\.)?course\.invalid\//, serveCourse);
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.exposeFunction('__ghlnPost', (text) => {
     const m = JSON.parse(text);
@@ -112,7 +139,7 @@ async function open(label) {
     `window.__GHLN_SEED__ = ${JSON.stringify({ courseId: 'check', cmi: record })};\n${bridge}`,
   );
   const started = Date.now();
-  await page.goto(pathToFileURL(join(dir, course.launch)).href);
+  await page.goto(android ? `${ORIGIN}/${course.launch}` : pathToFileURL(join(dir, course.launch)).href);
   for (let i = 0; i < 600 && !messages.some((m) => m.type === 'firstScreen'); i++) await sleep(50);
   const wallMs = Date.now() - started;
   return { context, page, messages, external, errors, popups, wallMs };
@@ -155,6 +182,33 @@ check(panel, 'a web page opened in its own window shows over the course, and Bac
 const status = record['cmi.core.lesson_status'];
 check(['passed', 'completed'].includes(status), `the record on the "phone" says ${status ?? 'nothing'} (want passed)`);
 check(!!record['cmi.suspend_data'], 'progress (suspend data) is saved');
+if (android) {
+  // What a course's script could try, to read beyond its own folder.
+  const reach = await first.page.evaluate(async (secretUrl) => {
+    const tryXhr = (url) => new Promise((done) => {
+      try {
+        const x = new XMLHttpRequest();
+        x.open('GET', url);
+        x.onload = () => done(x.status === 200 || (x.status === 0 && x.responseText) ? 'read' : 'refused');
+        x.onerror = () => done('refused');
+        x.send();
+      } catch (e) { done('refused'); }
+    });
+    const tryFetch = (url) => fetch(url).then((r) => (r.ok ? 'read' : 'refused'), () => 'refused');
+    return {
+      file: await tryXhr(secretUrl),
+      fileFetch: await tryFetch(secretUrl),
+      up: await tryFetch('/../' + secretUrl.split('/').pop()),
+      encodedUp: await tryFetch('/%2e%2e/' + secretUrl.split('/').pop()),
+      other: await tryFetch('https://other.course.invalid/index.html'),
+    };
+  }, pathToFileURL(secret).href);
+  check(Object.values(reach).every((v) => v === 'refused'),
+    `the course can't read outside its own folder (${Object.entries(reach).map(([k, v]) => `${k} ${v}`).join(', ')})`);
+}
+// (Leaving out the deliberate attempts above to read outside the course.)
+first.external = first.external.filter((u) => !/course\.invalid\//.test(u) && !u.includes('ghln-records-'));
+if (first.external.length) console.log('Fetched:', first.external.slice(0, 5).join(' '));
 check(first.external.length === 0, `nothing is fetched from the internet (${first.external.length} requests)`);
 const lmsPopups = first.popups.filter((t) => /not connected|error has occurred/i.test(t));
 check(lmsPopups.length === 0, `no "not connected" or error pop-ups (${lmsPopups.length}${lmsPopups[0] ? ': ' + lmsPopups[0].replace(/\s+/g, ' ').slice(0, 80) : ''})`);
@@ -183,6 +237,7 @@ for (let i = 0; i < items.length; i++) {
 await second.context.close();
 await browser.close();
 rmSync(dir, { recursive: true, force: true });
+rmSync(secret, { force: true });
 
 // ---- Report ---------------------------------------------------------------------
 const pick = (type) => timings.filter((t) => t.type === type).map((t) => t.ms).sort((a, b) => a - b);
@@ -194,6 +249,7 @@ const report = {
   zip: zipPath.split('/').pop(),
   megabytes: +(course.totalBytes / 1048576).toFixed(1),
   cpuThrottle: cpu,
+  mode: android ? 'android (course origin, no file access)' : 'ios (file://)',
   installMs,
   firstScreenMs: stat(pick('firstScreen')),
   pageChangeMs: stat(pick('pageChange')),

@@ -7,12 +7,19 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { BRIDGE_SOURCE } from '../player/bridge.generated';
 import { courseDir, launchUri, loadRecord, saveRecord, type InstalledCourse } from '../courses/store';
 import { recordTiming, type Timing } from '../player/timings';
+import { courseFileUrl, courseOrigin, isCourseUrl } from '../player/courseOrigin';
 import { provenanceLine } from '../courses/listing';
 import { noteIfFinished } from '../learner/history';
 import { ReportSheet } from './ReportSheet';
 import { TEST_TOOLS } from '../config';
 
 type Props = { course: InstalledCourse; onClose: () => void };
+
+// Android serves the course from its own origin, answered from the course
+// folder only, so the web view has no file access at all (APP-05, see
+// courseOrigin.ts). iOS opens it from file://, with reads limited to the
+// course folder.
+const ANDROID = Platform.OS === 'android';
 
 type BridgeMessage =
   | { type: 'commit'; cmi: Record<string, string> }
@@ -106,8 +113,10 @@ export function PlayerScreen({ course, onClose }: Props) {
   const [attempt, setAttempt] = useState(0);
   // A document the course opened (PDF, image, video), shown over the course.
   const [viewing, setViewing] = useState<string | null>(null);
+  // A file of this course (and nothing else on the phone).
+  const isLocal = (url: string) => (ANDROID ? isCourseUrl(url, course.id) : url.startsWith('file://'));
   const openOutside = (url: string) => {
-    if (url.startsWith('file://')) setViewing(url);
+    if (isLocal(url)) setViewing(url);
     else if (/^(https?|mailto|tel):/.test(url)) Linking.openURL(url).catch(() => {});
   };
   const note = (p: string) => setProblems((prev) => [...prev, p].slice(-12));
@@ -141,9 +150,11 @@ export function PlayerScreen({ course, onClose }: Props) {
   // run. It does nothing if the first copy is already there.
   const injectedLate = useMemo(() => `window.__ghlnLate = 1;\n${injected}`, [injected]);
 
-  const uri = launchUri(course);
+  const uri = ANDROID ? courseFileUrl(course.id, course.launch) : launchUri(course);
+  const origins = ANDROID ? [courseOrigin(course.id)] : ['file://*'];
   // Try again widens file access to the app's documents folder, in case the
   // course folder alone isn't enough on this phone (TestFlight diagnosis).
+  // iOS only: Android never has file access.
   const folder = attempt % 2 === 0 ? courseDir(course.id).uri : Paths.document.uri;
 
   function onMessage(e: WebViewMessageEvent) {
@@ -245,7 +256,7 @@ export function PlayerScreen({ course, onClose }: Props) {
             ))}
           <Text style={styles.stuckText} selectable>
             {uri}
-            {'\n'}Access: {folder}
+            {'\n'}Access: {ANDROID ? 'this course only' : folder}
           </Text>
           </ScrollView>
           <Pressable
@@ -289,14 +300,15 @@ export function PlayerScreen({ course, onClose }: Props) {
           onLoadEnd={() => note('Page loaded')}
           onError={(e) => note(`Couldn't open the page: ${e.nativeEvent.description} (${e.nativeEvent.code})`)}
           onHttpError={(e) => note(`Page error ${e.nativeEvent.statusCode}: ${e.nativeEvent.url}`)}
-          originWhitelist={['file://*']}
+          originWhitelist={origins}
           injectedJavaScriptBeforeContentLoaded={injected}
           injectedJavaScript={injectedLate}
           onMessage={onMessage}
-          // Local course files load other local files (Adapt reads its JSON
-          // with XHR), so file access is on, but only inside this course folder.
-          allowFileAccess
-          allowFileAccessFromFileURLs
+          // iOS: local course files load other local files (Adapt reads its
+          // JSON with XHR), so file access is on, but only inside this course
+          // folder. Android: off; the course comes from its own origin.
+          allowFileAccess={!ANDROID}
+          allowFileAccessFromFileURLs={!ANDROID}
           allowUniversalAccessFromFileURLs={false}
           allowingReadAccessToURL={folder}
           javaScriptEnabled
@@ -315,7 +327,7 @@ export function PlayerScreen({ course, onClose }: Props) {
               note(`Page check (link): ${text}`);
               return false;
             }
-            if (req.url.startsWith('file://')) {
+            if (isLocal(req.url)) {
               // The course page itself (and its frames) load as normal. Any
               // other page the course tries to replace itself with opens in
               // the viewer instead, so the learner can always get back.
@@ -325,6 +337,8 @@ export function PlayerScreen({ course, onClose }: Props) {
               setViewing(req.url);
               return false;
             }
+            // Other files on the phone are never opened.
+            if (req.url.startsWith('file://')) return false;
             if (/^(https?|mailto|tel):/.test(req.url)) Linking.openURL(req.url).catch(() => {});
             return false;
           }}
@@ -344,13 +358,14 @@ export function PlayerScreen({ course, onClose }: Props) {
           {viewing && (
             <WebView
               source={{ uri: viewing }}
-              originWhitelist={['file://*']}
-              allowFileAccess
-              allowFileAccessFromFileURLs
+              originWhitelist={origins}
+              allowFileAccess={!ANDROID}
+              allowFileAccessFromFileURLs={!ANDROID}
               allowUniversalAccessFromFileURLs={false}
               allowingReadAccessToURL={courseDir(course.id).uri}
               onShouldStartLoadWithRequest={(req) => {
-                if (req.url.startsWith('file://')) return true;
+                if (isLocal(req.url)) return true;
+                if (req.url.startsWith('file://')) return false;
                 if (/^(https?|mailto|tel):/.test(req.url)) Linking.openURL(req.url).catch(() => {});
                 return false;
               }}
