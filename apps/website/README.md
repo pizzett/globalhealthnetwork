@@ -41,5 +41,5 @@ at `https://eachonelearn.org/privacy/` and `/support/` instead.
 
 ## TestFlight / App Store link
 
-When there's a public TestFlight link or an App Store listing, replace the
-"Ask for early access" button in `index.html` with it.
+The home page links to the public TestFlight beta,
+https://testflight.apple.com/join/9zVYrzk4. Swap it for the App Store listing at launch.
